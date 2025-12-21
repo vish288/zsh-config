@@ -1,7 +1,9 @@
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -16,6 +18,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Only run if CI succeeded (for workflow_run trigger) or manual dispatch
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -99,17 +103,12 @@ jobs:
           echo "should_release=true" >> $GITHUB_OUTPUT
           echo "bump_type=$BUMP" >> $GITHUB_OUTPUT
 
-      - name: Update version files
+      - name: Update version for npm publish
         if: steps.version.outputs.should_release == 'true'
         run: |
           VERSION="${{ steps.version.outputs.new_version }}"
-
-          # Update package.json
+          # Update package.json locally for npm publish (not committed)
           sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" package.json
-
-          # Update CHANGELOG with new version
-          DATE=$(date +%Y-%m-%d)
-          sed -i "s/## \[Unreleased\]/## [Unreleased]\n\n## [$VERSION] - $DATE/" docs/CHANGELOG.md
 
       - name: Generate changelog content
         if: steps.version.outputs.should_release == 'true'
@@ -127,7 +126,7 @@ jobs:
           echo "$CHANGES" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
-      - name: Commit and tag
+      - name: Create and push tag
         if: steps.version.outputs.should_release == 'true'
         run: |
           VERSION="${{ steps.version.outputs.new_version }}"
@@ -135,10 +134,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add package.json docs/CHANGELOG.md
-          git commit -m "chore(release): v$VERSION [skip ci]" || echo "No changes to commit"
+          # Create annotated tag on current commit (no version bump commit)
           git tag -a "v$VERSION" -m "Release v$VERSION"
-          git push origin main --follow-tags
+          git push origin "v$VERSION"
 
       - name: Create GitHub Release
         if: steps.version.outputs.should_release == 'true'
