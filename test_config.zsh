@@ -74,4 +74,53 @@ else
     echo "❌ mise shims not in PATH"
 fi
 
+# Test 6: Update functions
+echo "\n6. Testing update functions..."
+source ~/.config/zsh/functions/updates.zsh 2>/dev/null
+
+# Test function existence
+if type update-all &>/dev/null; then
+    echo "✅ update-all function loaded"
+else
+    echo "❌ update-all function missing"
+fi
+
+if type update-brew &>/dev/null; then
+    echo "✅ update-brew function loaded"
+else
+    echo "❌ update-brew function missing"
+fi
+
+if type update-mise &>/dev/null; then
+    echo "✅ update-mise function loaded"
+else
+    echo "❌ update-mise function missing"
+fi
+
+if type update-gems &>/dev/null; then
+    echo "✅ update-gems function loaded"
+else
+    echo "❌ update-gems function missing"
+fi
+
+if type cleanup-all &>/dev/null; then
+    echo "✅ cleanup-all function loaded"
+else
+    echo "❌ cleanup-all function missing"
+fi
+
+if type _retry &>/dev/null; then
+    echo "✅ _retry helper loaded (exponential backoff)"
+else
+    echo "❌ _retry helper missing"
+fi
+
+# Test 7: Verify package managers
+echo "\n7. Testing package manager availability..."
+command -v brew &>/dev/null && echo "✅ brew: $(brew --version | head -1 | cut -d' ' -f2)" || echo "⚠️  brew not found"
+command -v mise &>/dev/null && echo "✅ mise: $(mise --version | cut -d' ' -f1)" || echo "⚠️  mise not found"
+command -v pnpm &>/dev/null && echo "✅ pnpm: $(pnpm --version)" || echo "⚠️  pnpm not found"
+command -v gem &>/dev/null && echo "✅ gem: $(gem --version 2>/dev/null)" || echo "⚠️  gem not found"
+command -v pip &>/dev/null && echo "✅ pip: $(pip --version 2>/dev/null | cut -d' ' -f2)" || echo "⚠️  pip not found"
+
 echo "\n🎉 Configuration test completed!"

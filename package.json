@@ -1,0 +1,62 @@
+{
+  "name": "@vish288/zsh-config",
+  "version": "1.6.0",
+  "description": "Professional ZSH configuration for macOS with 1Password integration",
+  "author": "vish288",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vish288/zsh-config.git"
+  },
+  "bugs": {
+    "url": "https://github.com/vish288/zsh-config/issues"
+  },
+  "homepage": "https://github.com/vish288/zsh-config#readme",
+  "keywords": [
+    "zsh",
+    "shell",
+    "terminal",
+    "macos",
+    "dotfiles",
+    "configuration",
+    "1password",
+    "mise",
+    "oh-my-zsh",
+    "powerlevel10k"
+  ],
+  "scripts": {
+    "postinstall": "echo 'Run install.zsh from the package directory to complete setup'",
+    "install-config": "./install.zsh",
+    "uninstall-config": "./uninstall.zsh",
+    "update-config": "./update.zsh",
+    "test": "./tests/test_all.zsh"
+  },
+  "files": [
+    "install.zsh",
+    "uninstall.zsh",
+    "update.zsh",
+    "release.zsh",
+    "test_config.zsh",
+    "quick_test.zsh",
+    "manage_secrets.zsh",
+    "zshrc",
+    "zprofile",
+    "aliases/",
+    "functions/",
+    "plugins/",
+    "themes/",
+    "tests/",
+    "docs/",
+    "README.md",
+    "LICENSE"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

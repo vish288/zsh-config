@@ -4,10 +4,13 @@
 # Usage:
 #   update-all           - Update everything (graceful, retry on failure)
 #   update-brew          - Homebrew packages (zsh plugins via brew if installed)
-#   update-mise          - mise-managed tools (node, python, pnpm, java, etc)
+#   update-mise          - mise-managed tools (node, python, ruby, pnpm, java, etc)
 #   update-omz           - Oh My Zsh + plugins only
 #   update-pnpm-globals  - Global pnpm packages only
+#   update-gems          - Ruby gems (mise-managed ruby)
+#   update-zsh-config    - ZSH configuration repo
 #   update-status        - Check what needs updating
+#   cleanup-all          - Cleanup all caches (brew, pnpm, npm, gem, pip, mise)
 
 # Color codes
 _UPD_RED='\033[0;31m'
@@ -24,24 +27,31 @@ _upd_ok() { echo -e "${_UPD_GREEN}✓${_UPD_NC} $1"; }
 _upd_warn() { echo -e "${_UPD_YELLOW}⚠${_UPD_NC} $1"; }
 _upd_err() { echo -e "${_UPD_RED}✗${_UPD_NC} $1"; }
 
-# Retry wrapper - retries command up to N times
+# Retry wrapper with exponential backoff
+# Usage: _retry <max_attempts> <initial_delay> <command>
+# Delay doubles after each failure: 2s -> 4s -> 8s -> 16s...
 _retry() {
-    local max_attempts=${1:-2}
-    local delay=${2:-3}
+    local max_attempts=${1:-3}
+    local delay=${2:-2}
     shift 2
     local cmd="$@"
     local attempt=1
+    local current_delay=$delay
 
     while (( attempt <= max_attempts )); do
         if eval "$cmd"; then
             return 0
         fi
         if (( attempt < max_attempts )); then
-            _upd_warn "Attempt $attempt failed, retrying in ${delay}s..."
-            sleep $delay
+            _upd_warn "Attempt $attempt/$max_attempts failed, retrying in ${current_delay}s..."
+            sleep $current_delay
+            # Exponential backoff: double the delay, cap at 60s
+            current_delay=$((current_delay * 2))
+            (( current_delay > 60 )) && current_delay=60
         fi
         ((attempt++))
     done
+    _upd_err "All $max_attempts attempts failed"
     return 1
 }
 
@@ -53,26 +63,41 @@ update-brew() {
     _upd_log "Updating Homebrew packages..."
     local failed=0
 
-    if ! _retry 2 3 "brew update"; then
+    if ! _retry 3 2 "brew update"; then
         _upd_err "brew update failed"
         _UPDATE_RESULTS[brew]="failed"
         return 1
     fi
 
     local outdated=$(brew outdated --formula 2>/dev/null)
-    if [[ -z "$outdated" ]]; then
+    local cask_outdated=$(brew outdated --cask 2>/dev/null)
+
+    if [[ -z "$outdated" && -z "$cask_outdated" ]]; then
         _upd_ok "All brew packages up to date"
         _UPDATE_RESULTS[brew]="up-to-date"
         return 0
     fi
 
-    echo "Outdated: $outdated"
-    if ! _retry 2 5 "brew upgrade"; then
-        _upd_err "brew upgrade failed"
-        failed=1
+    [[ -n "$outdated" ]] && echo "Outdated formulae: $outdated"
+    [[ -n "$cask_outdated" ]] && echo "Outdated casks: $cask_outdated"
+
+    # Upgrade formulae
+    if [[ -n "$outdated" ]]; then
+        if ! _retry 3 2 "brew upgrade"; then
+            _upd_err "brew upgrade failed"
+            failed=1
+        fi
     fi
 
-    # Cleanup
+    # Upgrade casks (with greedy for auto-updating apps)
+    if [[ -n "$cask_outdated" ]]; then
+        if ! _retry 3 2 "brew upgrade --cask"; then
+            _upd_warn "Some cask upgrades failed"
+        fi
+    fi
+
+    # Cleanup: remove old versions, cache, and orphaned dependencies
+    _upd_log "Cleaning up Homebrew..."
     brew cleanup -s 2>/dev/null
     brew autoremove 2>/dev/null
 
@@ -86,7 +111,7 @@ update-brew() {
 }
 
 update-mise() {
-    _upd_log "Updating mise-managed tools (node, python, pnpm, java, gcloud, lazygit)..."
+    _upd_log "Updating mise-managed tools (node, python, ruby, pnpm, java, gcloud, lazygit)..."
 
     if ! command -v mise &>/dev/null; then
         _upd_warn "mise not installed"
@@ -94,8 +119,9 @@ update-mise() {
         return 0
     fi
 
-    # Self-update mise
-    if ! _retry 2 3 "mise self-update -y 2>/dev/null"; then
+    # Self-update mise first
+    _upd_log "Updating mise itself..."
+    if ! _retry 3 2 "mise self-update -y 2>/dev/null"; then
         _upd_warn "mise self-update failed (may require manual update)"
     fi
 
@@ -104,14 +130,16 @@ update-mise() {
     mise outdated 2>/dev/null || true
 
     # Upgrade all tools to latest versions
-    if ! _retry 2 5 "mise upgrade -y"; then
+    if ! _retry 3 2 "mise upgrade -y"; then
         _upd_err "mise upgrade failed"
         _UPDATE_RESULTS[mise]="failed"
         return 1
     fi
 
-    # Prune old versions
+    # Cleanup: prune old versions and cache
+    _upd_log "Cleaning up mise..."
     mise prune -y 2>/dev/null
+    mise cache clear 2>/dev/null
 
     _upd_ok "mise tools updated"
     _UPDATE_RESULTS[mise]="updated"
@@ -185,14 +213,62 @@ update-pnpm-globals() {
     echo "Global packages: "
     echo "$globals"
 
-    if ! _retry 2 5 "command pnpm update -g"; then
+    if ! _retry 3 2 "command pnpm update -g"; then
         _upd_err "pnpm global update failed"
         _UPDATE_RESULTS[pnpm]="failed"
         return 1
     fi
 
+    # Cleanup: prune store
+    _upd_log "Pruning pnpm store..."
+    command pnpm store prune 2>/dev/null
+
     _upd_ok "Global pnpm packages updated"
     _UPDATE_RESULTS[pnpm]="updated"
+    return 0
+}
+
+update-gems() {
+    _upd_log "Updating Ruby gems (mise-managed)..."
+
+    if ! command -v gem &>/dev/null; then
+        _upd_warn "gem not found"
+        _UPDATE_RESULTS[gems]="skipped"
+        return 0
+    fi
+
+    # Show Ruby version being used
+    _upd_log "Using Ruby: $(ruby --version 2>/dev/null | cut -d' ' -f1-2)"
+
+    # Update rubygems itself
+    _upd_log "Updating RubyGems..."
+    if ! _retry 3 2 "gem update --system --no-document 2>/dev/null"; then
+        _upd_warn "gem system update skipped (may need different permissions)"
+    fi
+
+    # Update all gems
+    local outdated=$(gem outdated 2>/dev/null)
+    if [[ -z "$outdated" ]]; then
+        _upd_ok "All gems up to date"
+        _UPDATE_RESULTS[gems]="up-to-date"
+        return 0
+    fi
+
+    echo "Outdated gems:"
+    echo "$outdated"
+
+    if ! _retry 3 2 "gem update --no-document"; then
+        _upd_err "gem update failed"
+        _UPDATE_RESULTS[gems]="failed"
+        return 1
+    fi
+
+    # Cleanup: remove old gem versions
+    _upd_log "Cleaning up old gem versions..."
+    gem cleanup 2>/dev/null
+
+    _upd_ok "Ruby gems updated"
+    _UPDATE_RESULTS[gems]="updated"
     return 0
 }
 
@@ -264,6 +340,16 @@ update-status() {
         echo -e "${_UPD_BLUE}📦 pnpm globals:${_UPD_NC} $pnpm_globals packages"
     fi
 
+    # Ruby gems
+    if command -v gem &>/dev/null; then
+        local gem_outdated=$(gem outdated 2>/dev/null | wc -l | tr -d ' ')
+        if (( gem_outdated > 0 )); then
+            echo -e "${_UPD_YELLOW}💎 Ruby gems:${_UPD_NC} $gem_outdated outdated"
+        else
+            echo -e "${_UPD_GREEN}💎 Ruby gems:${_UPD_NC} up to date"
+        fi
+    fi
+
     # OMZ
     if [[ -d "$HOME/.oh-my-zsh/.git" ]]; then
         cd "$HOME/.oh-my-zsh"
@@ -278,6 +364,66 @@ update-status() {
     fi
 
     echo -e "${_UPD_BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${_UPD_NC}"
+}
+
+# =============================================================================
+# CLEANUP FUNCTION
+# =============================================================================
+
+cleanup-all() {
+    _upd_log "Running cleanup for all package managers..."
+    local freed=0
+
+    # Homebrew cleanup
+    if command -v brew &>/dev/null; then
+        _upd_log "Cleaning Homebrew..."
+        brew cleanup -s 2>/dev/null
+        brew autoremove 2>/dev/null
+        # Remove old downloads
+        rm -rf "$(brew --cache)"/* 2>/dev/null
+        _upd_ok "Homebrew cleaned"
+    fi
+
+    # pnpm cache
+    if command -v pnpm &>/dev/null; then
+        _upd_log "Cleaning pnpm cache..."
+        local pnpm_cache_before=$(du -sh "$(pnpm store path 2>/dev/null)" 2>/dev/null | cut -f1)
+        command pnpm store prune 2>/dev/null
+        local pnpm_cache_after=$(du -sh "$(pnpm store path 2>/dev/null)" 2>/dev/null | cut -f1)
+        _upd_ok "pnpm store pruned ($pnpm_cache_before -> $pnpm_cache_after)"
+    fi
+
+    # npm cache
+    if command -v npm &>/dev/null; then
+        _upd_log "Cleaning npm cache..."
+        npm cache clean --force 2>/dev/null
+        _upd_ok "npm cache cleaned"
+    fi
+
+    # gem cleanup
+    if command -v gem &>/dev/null; then
+        _upd_log "Cleaning old gem versions..."
+        gem cleanup 2>/dev/null
+        _upd_ok "Gems cleaned"
+    fi
+
+    # pip cache
+    if command -v pip &>/dev/null; then
+        _upd_log "Cleaning pip cache..."
+        pip cache purge 2>/dev/null
+        _upd_ok "pip cache cleaned"
+    fi
+
+    # mise prune
+    if command -v mise &>/dev/null; then
+        _upd_log "Pruning mise old versions..."
+        mise prune -y 2>/dev/null
+        _upd_ok "mise pruned"
+    fi
+
+    _upd_ok "Cleanup complete"
+    _UPDATE_RESULTS[cleanup]="completed"
+    return 0
 }
 
 # =============================================================================
@@ -314,6 +460,14 @@ update-all() {
 
     # 5. ZSH config repo
     update-zsh-config || ((failed_count++))
+    echo ""
+
+    # 6. Ruby gems (mise-managed ruby)
+    update-gems || ((failed_count++))
+    echo ""
+
+    # 7. Final cleanup phase
+    cleanup-all
 
     # Summary
     local end_time=$(date +%s)
@@ -337,7 +491,7 @@ update-all() {
     echo ""
     if (( failed_count > 0 )); then
         _upd_warn "Some updates had issues. Run individual commands to retry."
-        echo "Commands: update-brew, update-mise, update-omz, update-pnpm-globals"
+        echo "Commands: update-brew, update-mise, update-omz, update-pnpm-globals, update-gems"
         return 1
     else
         _upd_ok "All updates complete"

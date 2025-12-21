@@ -5,8 +5,12 @@ A comprehensive, modular, and performance-optimized ZSH configuration for macOS 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![macOS](https://img.shields.io/badge/macOS-compatible-brightgreen.svg)](https://www.apple.com/macos/)
 [![ZSH](https://img.shields.io/badge/ZSH-5.8+-blue.svg)](https://www.zsh.org/)
-[![Version](https://img.shields.io/badge/Version-1.6.0-blue.svg)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/github/v/release/vish288/zsh-config?label=version)](https://github.com/vish288/zsh-config/releases/latest)
+[![CI](https://github.com/vish288/zsh-config/actions/workflows/ci.yml/badge.svg)](https://github.com/vish288/zsh-config/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vish288/zsh-config/main/.github/badges/tests.json)](tests/test_all.zsh)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vish288/zsh-config/main/.github/badges/coverage.json)](tests/test_all.zsh)
 [![Homebrew](https://img.shields.io/badge/Homebrew-tap-orange.svg)](https://github.com/vish288/homebrew-zsh-config)
+[![npm](https://img.shields.io/npm/v/@vish288/zsh-config)](https://www.npmjs.com/package/@vish288/zsh-config)
 
 ## ✨ Features
 
@@ -42,6 +46,12 @@ cd $(brew --prefix)/share/zsh-config && ./install.zsh
 ### One-liner (Homebrew)
 ```bash
 brew install vish288/zsh-config/zsh-config && cd $(brew --prefix)/share/zsh-config && ./install.zsh
+```
+
+### npm
+```bash
+npm install -g @vish288/zsh-config
+cd $(npm root -g)/@vish288/zsh-config && ./install.zsh
 ```
 
 ### Manual Install
@@ -86,6 +96,8 @@ curl -fsSL https://raw.githubusercontent.com/vish288/zsh-config/main/install.zsh
 │   ├── core.zsh           # Utility functions
 │   ├── git.zsh            # Git helpers (15)
 │   ├── updates.zsh        # Unified update system
+│   ├── kubernetes.zsh     # GKE/K8s utilities
+│   ├── kubernetes.config.template.zsh  # K8s config template
 │   ├── welcome.zsh        # Repo-aware welcome
 │   └── system.zsh         # System utilities
 ├── secrets/               # Secure configurations (gitignored)
@@ -162,6 +174,58 @@ Edit or create files in `~/.config/zsh/functions/`:
 myfunction() {
   echo "Custom function"
 }
+```
+
+### Kubernetes / GKE Database Tunneling
+
+The configuration includes an interactive `cloud-db` command for connecting to Cloud SQL databases via GKE port forwarding.
+
+**Setup:**
+```bash
+# Copy the template to create your local config (gitignored)
+cp ~/.config/zsh/functions/kubernetes.config.template.zsh \
+   ~/.config/zsh/functions/kubernetes.config.zsh
+
+# Edit with your GCP project details
+code ~/.config/zsh/functions/kubernetes.config.zsh
+```
+
+**Configuration format:**
+```zsh
+# Environment configurations: env -> project|region|cluster
+typeset -gA CLOUD_ENVS
+CLOUD_ENVS=(
+    [lower]="my-gcp-project-lower|us-central1|my-cluster-lower"
+    [upper]="my-gcp-project-upper|us-central1|my-cluster-upper"
+)
+
+# Workspace configurations: workspace -> namespace|remote_port
+typeset -gA CLOUD_WORKSPACES
+CLOUD_WORKSPACES=(
+    [dev]="my-app-dev|5432"
+    [staging]="my-app-staging|5432"
+    [prod]="my-app-prod|5432"
+)
+
+# Pod pattern for database proxy
+CLOUD_DB_POD_PATTERN="sql-proxy"
+```
+
+**Usage:**
+```bash
+cloud-db                    # Interactive mode (uses fzf)
+cloud-db -w dev             # Pre-select workspace
+cloud-db -e lower -w dev -p 6432  # Direct mode
+
+gke-auth lower              # Quick cluster authentication
+```
+
+**Available Kubernetes aliases:**
+```bash
+kctx / kuse / kns           # Context and namespace management
+kpods / ksvc / kdep         # View resources
+klogs / kexec / kdesc       # Operations
+kwatch / kevents            # Monitoring
 ```
 
 ### Configuring Secrets (1Password Integration)

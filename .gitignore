@@ -50,3 +50,7 @@ CLAUDE.md
 .cursorules
 *.mdc
 .internal-docs/
+
+# Local configuration overrides (use *.template.zsh as base)
+functions/kubernetes.config.zsh
+*.local.zsh
