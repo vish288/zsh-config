@@ -2,13 +2,20 @@
 # CORE ALIASES - Essential system shortcuts
 # =============================================================================
 
-# Enhanced ls aliases
-alias ll='ls -alF'
-alias la='ls -A'
-alias l='ls -CF'
-alias lt='ls -altr'     # Sort by time
-alias lss='ls -alhS'    # Sort by size
-alias lsd='ls -la | grep ^d'  # Directories only
+# File listing (eza if available, fallback to ls)
+if command -v eza &>/dev/null; then
+    alias ls='eza --icons --group-directories-first'
+    alias ll='eza -l --icons --group-directories-first --git'
+    alias la='eza -la --icons --group-directories-first --git'
+    alias lt='eza --tree --icons --level=3'
+    alias lz='eza -la --icons --sort=size --reverse'
+    alias lr='eza -la --icons --sort=modified --reverse'
+else
+    alias ll='ls -alF'
+    alias la='ls -A'
+    alias lt='ls -altr'
+    alias lss='ls -alhS'
+fi
 
 # Navigation
 alias ..='cd ..'
@@ -46,3 +53,24 @@ alias nano='nano -c'
 # Productivity
 alias wget='wget -c'
 alias json='jq .'
+
+# Modern CLI replacements (if installed)
+command -v bat &>/dev/null && alias cat='bat --style=numbers,changes'
+command -v rg &>/dev/null && alias grep='rg --smart-case'
+command -v fd &>/dev/null && alias find='fd'
+command -v procs &>/dev/null && alias ps='procs'
+
+# Network utilities
+alias ip='curl -s ipinfo.io | jq'
+alias localip='ipconfig getifaddr en0'
+# Note: ports() function defined in functions/system.zsh
+
+# macOS utilities
+alias showHidden='defaults write com.apple.finder AppleShowAllFiles YES; killall Finder'
+alias hideHidden='defaults write com.apple.finder AppleShowAllFiles NO; killall Finder'
+alias copyPath='pwd | pbcopy'
+
+# Homebrew
+alias brewdump='brew bundle dump --force --describe'
+alias brewinstall='brew bundle install'
+alias brewclean='brew cleanup --prune=all && brew autoremove'

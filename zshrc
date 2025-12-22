@@ -25,11 +25,20 @@ setopt AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS PUSHD_SILENT
 
 # =============================================================================
 # VERSION MANAGER (mise handles: node, python, pnpm, java, gcloud, lazygit)
+# Lazy-loaded for faster shell startup (~100-200ms savings)
 # =============================================================================
 
-if command -v mise &>/dev/null; then
-    eval "$(mise activate zsh)"
-fi
+_mise_activated=0
+_activate_mise() {
+    (( _mise_activated )) && return
+    command -v mise &>/dev/null && eval "$(mise activate zsh)"
+    _mise_activated=1
+}
+# Wrap common mise-managed commands to trigger lazy activation
+for _cmd in node npm npx pnpm yarn python python3 pip3 ruby gem java javac gradle gcloud lazygit; do
+    eval "$_cmd() { _activate_mise; unset -f $_cmd; command $_cmd \"\$@\"; }"
+done
+unset _cmd
 
 # =============================================================================
 # SSH AGENT (1Password)

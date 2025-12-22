@@ -39,3 +39,12 @@ if command -v fzf &>/dev/null; then
         export FZF_ALT_C_COMMAND='fd --type d --hidden --follow --exclude .git'
     fi
 fi
+
+# TheFuck - lazy-loaded for faster startup
+if command -v thefuck &>/dev/null; then
+    fuck() {
+        unset -f fuck
+        eval $(thefuck --alias)
+        fuck "$@"
+    }
+fi

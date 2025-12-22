@@ -7,8 +7,9 @@ _show_welcome() {
     # Skip if disabled via environment variable
     [[ "${ZSH_WELCOME:-1}" == "0" ]] && return
 
-    # Skip in non-interactive or sub-shells
+    # Skip in non-interactive shells, sub-shells, or nested shells
     [[ ! -o interactive ]] && return
+    [[ $SHLVL -gt 1 ]] && return
     [[ -n "$_WELCOME_SHOWN" ]] && return
     export _WELCOME_SHOWN=1
 

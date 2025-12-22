@@ -7,13 +7,17 @@
 # -----------------------------------------------------------------------------
 alias g='git'
 alias gs='git status -sb'
+alias gst='git status'
 alias ga='git add'
 alias gaa='git add -A'
+alias gap='git add --patch'
 alias gc='git commit'
 alias gcm='git commit -m'
 alias gp='git push'
+alias gpo='git push origin'
 alias gpl='git pull'
-alias gf='git fetch --all --prune'
+alias gf='git fetch'
+alias gbranch='git rev-parse --abbrev-ref HEAD'
 
 # -----------------------------------------------------------------------------
 # BRANCH MANAGEMENT

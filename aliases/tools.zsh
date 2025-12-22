@@ -47,3 +47,8 @@ alias gclc='gcloud config list'
 
 # Monitoring
 alias watch='watch -n 1'
+
+# 1Password CLI
+alias opl='op item list'
+alias opg='op item get'
+alias ops='op item list | fzf | cut -d" " -f1 | xargs -I{} op item get {}'
