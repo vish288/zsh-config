@@ -61,7 +61,7 @@ test_secrets() {
     echo "Environment variables loaded:"
     [[ -n "${GITLAB_TOKEN:-}" ]] && echo "✅ GITLAB_TOKEN: ${GITLAB_TOKEN:0:8}..."
     [[ -n "${GITHUB_TOKEN:-}" ]] && echo "✅ GITHUB_TOKEN: ${GITHUB_TOKEN:0:8}..."
-    [[ -n "${EXAMPLE_API_KEY:-}" ]] && echo "✅ EXAMPLE_API_KEY: ${EXAMPLE_API_KEY:0:8}..."
+    [[ -n "${NPM_TOKEN:-}" ]] && echo "✅ NPM_TOKEN: ${NPM_TOKEN:0:8}..."
 }
 
 backup_secrets() {
