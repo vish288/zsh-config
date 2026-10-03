@@ -54,3 +54,5 @@ CLAUDE.md
 # Local configuration overrides (use *.template.zsh as base)
 functions/kubernetes.config.zsh
 *.local.zsh
+# pnpm
+node_modules/
