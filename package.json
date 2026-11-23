@@ -1,7 +1,7 @@
 {
   "name": "@vish288/zsh-config",
   "version": "1.6.0",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.21.0",
   "description": "Professional ZSH configuration for macOS with 1Password integration",
   "author": "vish288",
   "license": "MIT",
