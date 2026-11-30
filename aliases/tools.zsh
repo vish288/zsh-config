@@ -52,3 +52,6 @@ alias watch='watch -n 1'
 alias opl='op item list'
 alias opg='op item get'
 alias ops='op item list | fzf | cut -d" " -f1 | xargs -I{} op item get {}'
+
+# headroom: always learn into AGENTS.md, never CLAUDE.local.md (instruction files are AGENTS.md only)
+alias headroom-learn='headroom learn --apply --target AGENTS.md'
