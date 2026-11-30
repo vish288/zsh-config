@@ -30,7 +30,7 @@ jobs:
           echo "url=$url" >> $GITHUB_OUTPUT
 
       - name: Checkout homebrew tap
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: vish288/homebrew-zsh-config
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -50,7 +50,7 @@ jobs:
           cat Formula/zsh-config.rb
 
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           path: homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
