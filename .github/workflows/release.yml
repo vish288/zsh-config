@@ -13,7 +13,7 @@ concurrency:
 
 permissions:
   contents: write
-  packages: write
+  id-token: write
 
 jobs:
   release:
@@ -32,6 +32,17 @@ jobs:
         with:
           node-version: '26'
           registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing (OIDC) needs npm >= 11.5.1. Checked before the tag
+      # and release are created so a too-old npm cannot leave a tag without a package.
+      - name: Check npm version for trusted publishing
+        run: |
+          NPM_VERSION=$(npm --version)
+          echo "npm $NPM_VERSION"
+          if [ "$(printf '%s\n' 11.5.1 "$NPM_VERSION" | sort -V | head -n1)" != "11.5.1" ]; then
+            echo "::error::npm $NPM_VERSION is older than 11.5.1, which npm trusted publishing requires"
+            exit 1
+          fi
 
       - name: Install ZSH
         run: sudo apt-get update && sudo apt-get install -y zsh
@@ -169,18 +180,5 @@ jobs:
 
       - name: Publish to npm
         if: steps.version.outputs.should_release == 'true'
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN not configured, skipping npm publish"
-            exit 0
-          fi
-          npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Generate Homebrew SHA256
-        if: steps.version.outputs.should_release == 'true'
-        run: |
-          VERSION="v${{ steps.version.outputs.new_version }}"
-          echo "Update homebrew-zsh-config with:"
-          echo "SHA256: $(curl -sL https://github.com/vish288/zsh-config/archive/refs/tags/$VERSION.tar.gz | sha256sum | cut -d' ' -f1)"
+        # No token: npm authenticates through the job's OIDC identity (id-token: write).
+        run: npm publish --access public
