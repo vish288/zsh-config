@@ -340,7 +340,6 @@ CI runs on a pull request only when it is marked ready for review (and on every 
 3. Wait for green on the exact head commit, then land. An empty check list on the head is not green.
 4. After any further push, toggle the state to get a new run on the new head: `gh pr ready --undo`, then `gh pr ready`.
 5. Dependabot pull requests need the same toggle to get a run.
-6. A manual run on a branch (not `main`): `gh workflow run CI --ref <branch>`.
 
 ## 📄 License
 

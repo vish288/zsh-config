@@ -19,9 +19,8 @@ on:
   pull_request:
     types: [ ready_for_review ]
     branches: [ main, develop ]
-  # Manual run of the gate on any branch. Not on main: a CI run completing on
-  # main starts release.yml.
-  workflow_dispatch:
+  # No workflow_dispatch: a manual CI run on main would complete a CI run on
+  # main and start release.yml, a new way to publish.
 
 # A repeated ready-for-review run for the same pull request cancels the
 # superseded one. Pushes to main get a group per commit and are never
