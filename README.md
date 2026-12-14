@@ -331,7 +331,16 @@ eval "$(mise activate zsh)"
 2. Create a feature branch: `git checkout -b feature-name`
 3. Commit changes: `git commit -am 'Add feature'`
 4. Push to branch: `git push origin feature-name`
-5. Submit a Pull Request
+5. Open a Pull Request **as a draft**
+
+CI runs on a pull request only when it is marked ready for review (and on every push to `main`), so a draft costs nothing:
+
+1. Run the local checks (`./tests/test_all.zsh`) and finish the review while the PR is a draft.
+2. Mark it ready (`gh pr ready`). That starts the CI run.
+3. Wait for green on the exact head commit, then land. An empty check list on the head is not green.
+4. After any further push, toggle the state to get a new run on the new head: `gh pr ready --undo`, then `gh pr ready`.
+5. Dependabot pull requests need the same toggle to get a run.
+6. A manual run on a branch (not `main`): `gh workflow run CI --ref <branch>`.
 
 ## 📄 License
 

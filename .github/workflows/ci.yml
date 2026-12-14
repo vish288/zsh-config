@@ -4,7 +4,8 @@ name: CI
 # one or two Linux minutes instead of one per job. A second job, main push only,
 # commits the badge data.
 #
-# Triggers: pull requests run the gate; a push runs it only on main, because
+# Triggers: a pull request runs the gate when it is marked ready for review; a
+# push runs it only on main, because
 # release.yml hangs off the completion of this workflow on main. Do not skip or
 # path-filter the push run: docs:, chore: and test: commits publish a patch
 # release (see the commit analysis in release.yml), so they need a CI run too.
@@ -12,11 +13,19 @@ name: CI
 on:
   push:
     branches: [ main ]
+  # Pull requests are checked once, when marked ready for review. Open them as
+  # drafts; a push to a ready pull request does not start a run (toggle the
+  # draft state to get one, see README "Contributing").
   pull_request:
+    types: [ ready_for_review ]
     branches: [ main, develop ]
+  # Manual run of the gate on any branch. Not on main: a CI run completing on
+  # main starts release.yml.
+  workflow_dispatch:
 
-# A new push to a pull request cancels the superseded run. Pushes to main get a
-# group per commit and are never cancelled: the release run depends on each one.
+# A repeated ready-for-review run for the same pull request cancels the
+# superseded one. Pushes to main get a group per commit and are never
+# cancelled: the release run depends on each one.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-{0}', github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
