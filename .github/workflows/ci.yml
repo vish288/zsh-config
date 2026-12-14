@@ -1,28 +1,89 @@
 name: CI
 
+# One gate job: the checks share a checkout and the zsh install, so a run bills
+# one or two Linux minutes instead of one per job. A second job, main push only,
+# commits the badge data.
+#
+# Triggers: pull requests run the gate; a push runs it only on main, because
+# release.yml hangs off the completion of this workflow on main. Do not skip or
+# path-filter the push run: docs:, chore: and test: commits publish a patch
+# release (see the commit analysis in release.yml), so they need a CI run too.
+
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main ]
   pull_request:
     branches: [ main, develop ]
 
-permissions:
-  contents: write
-  pull-requests: write
+# A new push to a pull request cancels the superseded run. Pushes to main get a
+# group per commit and are never cancelled: the release run depends on each one.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-{0}', github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  validate:
+  gate:
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 10
+    # Runs the repository's own scripts, so it holds no write access and no
+    # stored credentials. Only the badges job (main push) can write.
+    permissions:
+      contents: read
+    outputs:
+      passed: ${{ steps.tests.outputs.passed }}
+      failed: ${{ steps.tests.outputs.failed }}
+
     steps:
-      - name: Checkout
+      - name: Checkout (full history)
         uses: actions/checkout@v7
-        
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Runs before anything writes to the checkout, as it did in its own job.
+      - name: Run security scan
+        run: |
+          echo "🔒 Running security scan..."
+
+          # Check file permissions
+          find . -type f -perm /002 | grep -v ".git" && {
+            echo "❌ World-writable files found"
+            exit 1
+          } || echo "✅ No world-writable files"
+
+          # Check for shell injection vulnerabilities
+          grep -r "eval.*\$" . --exclude-dir=.git && {
+            echo "⚠️ Potential shell injection found with eval"
+          } || echo "✅ No obvious shell injection patterns"
+
+          # Check for hardcoded paths that might be user-specific
+          grep -r "/Users/[^/]*/" . --exclude-dir=.git --exclude="*.md" && {
+            echo "⚠️ Hardcoded user paths found"
+          } || echo "✅ No hardcoded user paths"
+
+          echo "🔒 Security scan completed"
+
+      # Pinned release binary with a checksum check, instead of gitleaks-action:
+      # the action scans only the PR's commits, not the full history.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+
+      - name: Scan full history for secrets
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts=--all --verbose .
+
       - name: Install ZSH and shellcheck
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh shellcheck
-          
+
       - name: Validate ZSH Configuration
         run: |
           echo "🧪 Validating ZSH configuration syntax..."
@@ -117,28 +178,19 @@ jobs:
           }
           echo "$TEST_OUTPUT"
 
-          # Parse test results for badges
-          PASSED=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | head -1 || echo "0")
-          FAILED=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ failed' | grep -oE '[0-9]+' | head -1 || echo "0")
-          TOTAL=$((PASSED + FAILED))
+          # Parse the summary (format: "Passed:  N" and "Failed:  N") for the badges
+          PASSED=$(echo "$TEST_OUTPUT" | grep -oE 'Passed:\s+[0-9]+' | grep -oE '[0-9]+' | head -1 || echo "0")
+          FAILED=$(echo "$TEST_OUTPUT" | grep -oE 'Failed:\s+[0-9]+' | grep -oE '[0-9]+' | head -1 || echo "0")
 
-          if [ "$TOTAL" -gt 0 ]; then
-            COVERAGE=$((PASSED * 100 / TOTAL))
-          else
-            COVERAGE=0
-          fi
+          echo "passed=$PASSED" >> "$GITHUB_OUTPUT"
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
 
-          echo "tests_passed=$PASSED" >> $GITHUB_OUTPUT
-          echo "tests_failed=$FAILED" >> $GITHUB_OUTPUT
-          echo "tests_total=$TOTAL" >> $GITHUB_OUTPUT
-          echo "coverage=$COVERAGE" >> $GITHUB_OUTPUT
-
-          echo "✅ All tests passed ($PASSED/$TOTAL)"
+          echo "✅ All tests passed ($PASSED)"
 
       - name: Check required files
         run: |
           echo "🔍 Checking required files..."
-          
+
           required_files=(
             "install.zsh"
             "uninstall.zsh"
@@ -153,22 +205,22 @@ jobs:
             "LICENSE"
             "tests/test_all.zsh"
           )
-          
+
           missing_files=()
           for file in "${required_files[@]}"; do
             if [ ! -f "$file" ]; then
               missing_files+=("$file")
             fi
           done
-          
+
           if [ ${#missing_files[@]} -ne 0 ]; then
             echo "❌ Missing required files:"
             printf '  - %s\n' "${missing_files[@]}"
             exit 1
           fi
-          
+
           echo "✅ All required files present"
-          
+
       - name: Validate directory structure
         run: |
           echo "🏗️ Validating directory structure..."
@@ -190,54 +242,54 @@ jobs:
           fi
 
           echo "✅ Directory structure valid"
-          
+
       - name: Validate script permissions
         run: |
           echo "🔒 Validating script permissions..."
-          
+
           scripts=("install.zsh" "uninstall.zsh" "update.zsh" "test_config.zsh" "quick_test.zsh" "manage_secrets.zsh")
-          
+
           for script in "${scripts[@]}"; do
             if [ ! -x "$script" ]; then
               echo "❌ Script not executable: $script"
               exit 1
             fi
           done
-          
+
           echo "✅ All scripts are executable"
-          
+
       - name: Check for secrets or sensitive data
         run: |
           echo "🔐 Scanning for secrets or sensitive data..."
-          
+
           # Check for actual secret values (not just references)
           found_secrets=false
-          
+
           # Check for SSH private keys
           if grep -r "BEGIN.*PRIVATE KEY" . --exclude-dir=.git --exclude-dir=.github --exclude="*.md" 2>/dev/null; then
             echo "⚠️ Found potential private keys"
             found_secrets=true
           fi
-          
+
           # Check for base64 encoded secrets (excluding URLs and common patterns)
           if grep -rE '[A-Za-z0-9+/]{60,}={0,2}' . --exclude-dir=.git --exclude-dir=.github --exclude="*.md" --exclude="pnpm-lock.yaml" --exclude-dir=secrets 2>/dev/null | grep -v "example\|test\|demo\|github\.com\|githubusercontent\.com\|https://"; then
             echo "⚠️ Found potential base64 encoded secrets"
             found_secrets=true
           fi
-          
+
           # Check for AWS access keys specifically (more precise pattern)
           if grep -rE 'AKIA[0-9A-Z]{16}' . --exclude-dir=.git --exclude-dir=.github --exclude="*.md" --exclude-dir=secrets 2>/dev/null | grep -v "example\|test\|demo"; then
             echo "⚠️ Found potential AWS access keys"
             found_secrets=true
           fi
-          
+
           if [ "$found_secrets" = true ]; then
             echo "❌ Potential secrets detected. Please review and ensure no actual secrets are committed."
             exit 1
           fi
-          
+
           echo "✅ No hardcoded secrets detected"
-          
+
       - name: Validate changelog format
         run: |
           echo "📝 Validating changelog format..."
@@ -265,159 +317,58 @@ jobs:
 
           echo "✅ CHANGELOG.md format valid"
 
-  test-installation:
-    runs-on: ubuntu-latest
-    needs: validate
-    
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        
-      - name: Install dependencies
-        run: |
-          # Install ZSH
-          sudo apt-get update
-          sudo apt-get install -y zsh curl git
-          
-          # Make ZSH available to user
-          sudo chsh -s $(which zsh) $USER
-          
-      - name: Test dry-run installation
-        run: |
-          echo "🧪 Testing installation process (dry-run)..."
-          
-          # Make sure install script is executable
-          chmod +x install.zsh
-          
-          # Simulate installation (would need modification to install.zsh for full CI testing)
-          echo "Installation script validated"
-          
+      # Last, because it writes stub files into the checkout.
       - name: Test configuration loading
         run: |
+          echo "🧪 Testing installation process (dry-run)..."
+
+          # Make sure install script is executable
+          chmod +x install.zsh
+
+          # Simulate installation (would need modification to install.zsh for full CI testing)
+          echo "Installation script validated"
+
           echo "🔄 Testing configuration loading..."
-          
+
           # Create minimal directory structure for testing
           mkdir -p plugins aliases functions secrets themes
-          
+
           # Create stub files to prevent sourcing errors
           touch plugins/powerlevel10k.zsh
-          touch plugins/oh-my-zsh.zsh  
+          touch plugins/oh-my-zsh.zsh
           touch plugins/completions.zsh
           touch aliases/core.zsh
           touch functions/core.zsh
           touch secrets/secrets.zsh
-          
+
           # Test syntax validation instead of full sourcing
           zsh -n ./zshrc || {
             echo "❌ Configuration syntax invalid"
             exit 1
           }
-          
+
           echo "✅ Configuration syntax valid"
 
-  security-scan:
+  # Main only, and only after the gate passed. The commit is made with the
+  # workflow token, so it does not start another CI run. It does not re-run the
+  # tests: the counts come from the gate job.
+  badges:
     runs-on: ubuntu-latest
-    needs: validate
-    
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        
-      - name: Run security scan
-        run: |
-          echo "🔒 Running security scan..."
-          
-          # Check file permissions
-          find . -type f -perm /002 | grep -v ".git" && {
-            echo "❌ World-writable files found"
-            exit 1
-          } || echo "✅ No world-writable files"
-          
-          # Check for shell injection vulnerabilities
-          grep -r "eval.*\$" . --exclude-dir=.git && {
-            echo "⚠️ Potential shell injection found with eval"
-          } || echo "✅ No obvious shell injection patterns"
-          
-          # Check for hardcoded paths that might be user-specific
-          grep -r "/Users/[^/]*/" . --exclude-dir=.git --exclude="*.md" && {
-            echo "⚠️ Hardcoded user paths found"
-          } || echo "✅ No hardcoded user paths"
-          
-          echo "🔒 Security scan completed"
-
-  gitleaks:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout (full history)
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # Pinned release binary with a checksum check, instead of gitleaks-action:
-      # the action scans only the PR's commits, not the full history.
-      - name: Install gitleaks
-        env:
-          GITLEAKS_VERSION: 8.30.1
-          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-        run: |
-          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
-          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
-
-      - name: Scan full history for secrets
-        run: |
-          "$RUNNER_TEMP/gitleaks" git --redact --log-opts=--all --verbose .
-
-  update-badges:
-    runs-on: ubuntu-latest
-    needs: [validate, test-installation, security-scan]
+    needs: gate
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    concurrency:
-      group: badge-update
-      cancel-in-progress: true
+    timeout-minutes: 5
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install ZSH
+      - name: Update badges
+        env:
+          PASSED: ${{ needs.gate.outputs.passed }}
+          FAILED: ${{ needs.gate.outputs.failed }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y zsh
-
-      - name: Generate badge data
-        id: badges
-        run: |
-          chmod +x tests/test_all.zsh
-          TEST_OUTPUT=$(./tests/test_all.zsh 2>&1) || true
-          echo "$TEST_OUTPUT"
-
-          # Parse test results (format: "Passed:  N" and "Failed:  N")
-          PASSED=$(echo "$TEST_OUTPUT" | grep -oE 'Passed:\s+[0-9]+' | grep -oE '[0-9]+' | head -1 || echo "0")
-          FAILED=$(echo "$TEST_OUTPUT" | grep -oE 'Failed:\s+[0-9]+' | grep -oE '[0-9]+' | head -1 || echo "0")
-
-          # Get version from package.json or VERSION file
-          if [ -f package.json ]; then
-            VERSION=$(grep '"version"' package.json | sed 's/.*"version": "\([^"]*\)".*/\1/')
-          elif [ -f docs/VERSION ]; then
-            VERSION=$(cat docs/VERSION)
-          else
-            VERSION="unknown"
-          fi
-
-          echo "passed=$PASSED" >> $GITHUB_OUTPUT
-          echo "failed=$FAILED" >> $GITHUB_OUTPUT
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Update badge JSON
-        run: |
-          PASSED="${{ steps.badges.outputs.passed }}"
-          FAILED="${{ steps.badges.outputs.failed }}"
           TOTAL=$((PASSED + FAILED))
 
           if [ "$TOTAL" -gt 0 ]; then
@@ -460,8 +411,6 @@ jobs:
           }
           EOF
 
-      - name: Commit badge updates
-        run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add .github/badges/*.json
