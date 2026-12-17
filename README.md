@@ -7,8 +7,6 @@ A comprehensive, modular, and performance-optimized ZSH configuration for macOS 
 [![ZSH](https://img.shields.io/badge/ZSH-5.8+-blue.svg)](https://www.zsh.org/)
 [![Version](https://img.shields.io/github/v/release/vish288/zsh-config?label=version)](https://github.com/vish288/zsh-config/releases/latest)
 [![CI](https://github.com/vish288/zsh-config/actions/workflows/ci.yml/badge.svg)](https://github.com/vish288/zsh-config/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vish288/zsh-config/main/.github/badges/tests.json)](tests/test_all.zsh)
-[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vish288/zsh-config/main/.github/badges/coverage.json)](tests/test_all.zsh)
 [![Homebrew](https://img.shields.io/badge/Homebrew-tap-orange.svg)](https://github.com/vish288/homebrew-zsh-config)
 [![npm](https://img.shields.io/npm/v/@vish288/zsh-config)](https://www.npmjs.com/package/@vish288/zsh-config)
 
