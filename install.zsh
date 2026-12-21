@@ -4,8 +4,13 @@
 # ZSH CONFIGURATION INSTALLER
 # =============================================================================
 # Installs the organized zsh configuration on any macOS system
-# Author: Your Name
+# Author: vish288
 # Repository: https://github.com/vish288/zsh-config
+#
+# Usage: ./install.zsh [--yes|-y]
+#   --yes, -y   do not ask for confirmation
+# Piped (curl ... | zsh -s -- --yes): without --yes the question is read from
+# the terminal; with no terminal and no --yes the installer stops, unchanged.
 
 set -euo pipefail
 
@@ -47,6 +52,25 @@ print_success() {
 # Check if command exists
 command_exists() {
     command -v "$1" >/dev/null 2>&1
+}
+
+# Ask a question; the answer is left in REPLY. zsh has no `read -p` (that means
+# "read from the coprocess") and no `-n 1`, so this reads one line with
+# read "VAR?prompt". Standard input may be a pipe (curl | zsh), so fall back to
+# the controlling terminal. With --yes the answer is $2 and nothing is asked.
+# No terminal and no --yes: stop with a non-zero status.
+ASSUME_YES=0
+ask() {
+    if (( ASSUME_YES )); then
+        REPLY=$2
+    elif [[ -t 0 ]]; then
+        read -r "REPLY?$1" || REPLY=""
+    elif ( : </dev/tty ) 2>/dev/null; then
+        read -r "REPLY?$1" </dev/tty || REPLY=""
+    else
+        print_error "No terminal to ask on. Run again with --yes to install without a prompt."
+        exit 1
+    fi
 }
 
 # Retry with exponential backoff
@@ -238,10 +262,15 @@ create_symlinks() {
 setup_secrets() {
     print_step "Setting up secrets management..."
 
+    # secrets/ is gitignored, so a fresh clone does not have it
+    mkdir -p "$CONFIG_DIR/secrets"
+    chmod 700 "$CONFIG_DIR/secrets"
+
     local secrets_file="$CONFIG_DIR/secrets/secrets.zsh"
     if [[ ! -f "$secrets_file" ]]; then
         print_warning "Creating secrets template..."
-        cat > "$secrets_file" << 'EOF'
+        # Created private from the start; an existing file is never rewritten
+        (umask 077; cat > "$secrets_file" << 'EOF'
 # =============================================================================
 # SECRETS MANAGEMENT
 # =============================================================================
@@ -256,10 +285,14 @@ setup_secrets() {
 
 echo "💡 Secrets loaded. Configure your tokens in ~/.config/zsh/secrets/secrets.zsh"
 EOF
+        )
     fi
 
-    # Set proper permissions
-    chmod 600 "$CONFIG_DIR"/secrets/*.zsh
+    # Set proper permissions. null_glob: an empty folder is not an error
+    # (without it zsh stops with "no matches found").
+    setopt local_options null_glob
+    local f
+    for f in "$CONFIG_DIR"/secrets/*.zsh; do chmod 600 "$f"; done
 
     print_success "Secrets template ready"
 }
@@ -288,10 +321,19 @@ test_installation() {
 
 # Main installation function
 main() {
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            --yes|-y) ASSUME_YES=1 ;;
+            *) print_error "Unknown option: $arg (usage: install.zsh [--yes|-y])"; exit 2 ;;
+        esac
+    done
+
     print_header
 
-    # Check if running on macOS
-    if [[ "$OSTYPE" != "darwin"* ]]; then
+    # Check if running on macOS. ZSH_CONFIG_INSTALL_TEST is set only by
+    # tests/test_install.zsh, which runs this script against stand-ins on Linux CI.
+    if [[ "$OSTYPE" != "darwin"* && -z "${ZSH_CONFIG_INSTALL_TEST:-}" ]]; then
         print_error "This installer is designed for macOS only"
         exit 1
     fi
@@ -299,10 +341,9 @@ main() {
     echo "This will install a comprehensive zsh configuration on your system."
     echo "Your existing configuration will be backed up."
     echo ""
-    read -p "Continue? (y/N): " -n 1 -r
-    echo
+    ask "Continue? (y/N): " y
 
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    if [[ "$REPLY" != [Yy] && "$REPLY" != [Yy][Ee][Ss] ]]; then
         echo "Installation cancelled."
         exit 0
     fi

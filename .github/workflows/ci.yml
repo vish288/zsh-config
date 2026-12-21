@@ -187,6 +187,15 @@ jobs:
 
           echo "✅ All tests passed"
 
+      # Runs the real install.zsh against stand-ins in a temporary HOME; no
+      # network and no package installs. See the header of the script.
+      - name: Run installer test
+        run: ./tests/test_install.zsh
+
+      # Runs update.zsh against a local bare repository standing in for GitHub.
+      - name: Run updater test
+        run: ./tests/test_update.zsh
+
       - name: Check required files
         run: |
           echo "🔍 Checking required files..."
@@ -204,6 +213,8 @@ jobs:
             "docs/CHANGELOG.md"
             "LICENSE"
             "tests/test_all.zsh"
+            "tests/test_install.zsh"
+            "tests/test_update.zsh"
           )
 
           missing_files=()

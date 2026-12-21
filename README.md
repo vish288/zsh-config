@@ -1,354 +1,240 @@
-# 🚀 Professional ZSH Configuration
+# zsh-config
 
-A comprehensive, modular, and performance-optimized ZSH configuration for macOS development environments with integrated 1Password secrets management.
+A zsh setup for macOS, split into small files under `~/.config/zsh`: aliases, functions, Oh My Zsh with Powerlevel10k, mise for language versions, and 1Password for secrets. An installer sets it up and a few scripts update, test and remove it.
 
 [![License](https://img.shields.io/github/license/vish288/zsh-config)](LICENSE)
 [![Version](https://img.shields.io/github/v/release/vish288/zsh-config?label=version)](https://github.com/vish288/zsh-config/releases/latest)
 [![CI](https://github.com/vish288/zsh-config/actions/workflows/ci.yml/badge.svg)](https://github.com/vish288/zsh-config/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@vish288/zsh-config)](https://www.npmjs.com/package/@vish288/zsh-config)
 
-## ✨ Features
+## Install
 
-### 🎯 **Core Improvements**
-- **Zero dependency issues** - No more `> asdf` required to initialize shell
-- **No alias conflicts** - Safe aliases that don't override system commands
-- **Fast startup** - Optimized lazy loading for performance
-- **Modular design** - Easy to customize and extend
+Clone the repository to where the config lives, then run the installer from there:
 
-### 🛠️ **Development Tools**
-- **mise version management** - Automatic Node.js, Python, Java version switching
-- **Git integration** - Enhanced git aliases and functions
-- **Docker & Kubernetes** - Productive container management shortcuts
-- **Cloud tools** - GCP, AWS integration ready
-
-### 🛡️ **Security & Organization**
-- **Full 1Password CLI integration** - Complete secrets management system
-- **Snake_case naming convention** - Consistent organization standards
-- **Secrets manager utility** - CLI tool for managing 1Password secrets
-- **Clean home directory** - All configs organized in `~/.config/zsh/`
-- **Proper permissions** - Security-focused file permissions
-- **Comprehensive backup system** - Automatic backups and restore capabilities
-
-## 🚀 Quick Install
-
-### Homebrew (Recommended)
-```bash
-brew tap vish288/zsh-config
-brew install zsh-config
-cd $(brew --prefix)/share/zsh-config && ./install.zsh
-```
-
-### One-liner (Homebrew)
-```bash
-brew install vish288/zsh-config/zsh-config && cd $(brew --prefix)/share/zsh-config && ./install.zsh
-```
-
-### npm
-```bash
-npm install -g @vish288/zsh-config
-cd $(npm root -g)/@vish288/zsh-config && ./install.zsh
-```
-
-### Manual Install
 ```zsh
 git clone https://github.com/vish288/zsh-config.git ~/.config/zsh
-cd ~/.config/zsh
-./install.zsh
+~/.config/zsh/install.zsh
 ```
 
-### curl Install
+The installer asks once before it starts. Pass `--yes` (or `-y`) to skip the question.
+
+What it does:
+
+- Installs what is missing: Homebrew, Oh My Zsh, Powerlevel10k, zsh-autosuggestions, zsh-syntax-highlighting, you-should-use, mise, fzf, zoxide and the 1Password CLI.
+- Copies your current `~/.zshrc`, `~/.zprofile`, `~/.p10k.zsh`, `~/.zsh_history` and `~/.config/zsh` to `~/.zsh-backup-<timestamp>`.
+- If `~/.zshrc` is a regular file and `~/.zshrc.local` does not exist, moves it to `~/.zshrc.local`, which the new config still reads.
+- Links `~/.zshrc`, `~/.zprofile` and `~/.p10k.zsh` to the files in `~/.config/zsh`.
+- Creates `~/.config/zsh/secrets/` (mode 700) with a template `secrets.zsh` (mode 600). An existing secrets file is not touched.
+
+Other ways in. In each of them the installer clones this repository into `~/.config/zsh` and links from there, so the copy that Homebrew or npm delivers is only the installer:
+
 ```zsh
-curl -fsSL https://raw.githubusercontent.com/vish288/zsh-config/main/install.zsh | zsh
+# Homebrew
+brew tap vish288/zsh-config
+brew install zsh-config
+cd "$(brew --prefix)/share/zsh-config" && ./install.zsh
+
+# npm
+npm install -g @vish288/zsh-config
+cd "$(npm root -g)/@vish288/zsh-config" && ./install.zsh
+
+# curl, no terminal needed because of --yes
+curl -fsSL https://raw.githubusercontent.com/vish288/zsh-config/main/install.zsh | zsh -s -- --yes
 ```
 
-## 📁 Directory Structure
+Without `--yes`, a piped install asks on the terminal. If there is no terminal at all, it stops before changing anything and tells you to use `--yes`.
 
-```
-~/.config/zsh/
-├── install.zsh            # Installation script
-├── uninstall.zsh          # Uninstall script
-├── update.zsh             # Update script
-├── release.zsh            # Release management
-├── test_config.zsh        # Configuration test
-├── quick_test.zsh         # Fast validation test
-├── manage_secrets.zsh     # 1Password secrets manager
-├── zshrc                  # Main configuration
-├── zprofile               # Login shell config
-├── README.md              # This documentation
-├── LICENSE                # MIT License
-├── docs/                  # Documentation
-│   └── CHANGELOG.md       # Version history and changelog
-├── plugins/               # Plugin configurations
-│   ├── oh-my-zsh.zsh      # Oh My Zsh setup
-│   ├── powerlevel10k.zsh  # P10k theme config
-│   └── modern-tools.zsh   # zoxide, fzf integration
-├── aliases/               # Alias definitions
-│   ├── core.zsh           # Essential aliases
-│   ├── git.zsh            # Git shortcuts (90+)
-│   ├── docker.zsh         # Docker commands
-│   └── tools.zsh          # Development tools
-├── functions/             # Custom functions
-│   ├── core.zsh           # Utility functions
-│   ├── git.zsh            # Git helpers (15)
-│   ├── updates.zsh        # Unified update system
-│   ├── kubernetes.zsh     # GKE/K8s utilities
-│   ├── kubernetes.config.template.zsh  # K8s config template
-│   ├── welcome.zsh        # Repo-aware welcome
-│   └── system.zsh         # System utilities
-├── secrets/               # Secure configurations (gitignored)
-│   └── secrets.zsh        # 1Password tokens
-└── themes/                # Theme customizations
-    └── p10k.zsh           # Powerlevel10k config
+To undo: run `~/.config/zsh/uninstall.zsh`. It backs up to `~/.zsh-uninstall-backup-<timestamp>`, removes the three links, writes a minimal `~/.zshrc` and `~/.zprofile`, and asks whether to delete `~/.config/zsh` and Oh My Zsh. Your earlier `~/.zshrc` is in `~/.zshrc.local` and in the install backup.
+
+## What you get
+
+Aliases and functions are plain files in `aliases/` and `functions/`. `alias-help` prints a short list, `alias-show <core|git|docker|tools|all>` lists a category and `alias-find <term>` searches.
+
+Git: 93 aliases and 17 functions.
+
+```zsh
+gs          # git status -sb
+ga gc gp    # add, commit, push
+glog        # one-line graph of all branches
+gup         # pull --rebase --autostash
+gac "msg"   # git add . and commit
+gacp "msg"  # the same, then push
+gprune      # list merged branches and offer to delete them
+gstats      # commit, contributor, branch and tag counts; gcontrib adds per-author lines
 ```
 
-## 🎨 What You Get
+Docker and Kubernetes:
 
-### **Aliases**
-```bash
-# Git (safe, no conflicts)
-gs     # git status
-ga     # git add
-gc     # git commit
-gp     # git push
-glog   # pretty git log
-
-# Docker
-d      # docker
-dc     # docker-compose
-dps    # docker ps with nice formatting
-dlogs  # docker logs -f
-
-# System
-ll     # ls -alF
-la     # ls -A
-ports  # show listening ports
+```zsh
+d dps dlogs dsh        # docker, a formatted docker ps, logs -f, exec -it
+dc dcu dcd             # docker compose, up, down
+k kgp kgs kdp kl kx    # kubectl, get pods, get services, describe pod, logs -f, exec -it
+kctx kuse kns          # list contexts, switch context, set namespace
 ```
 
-### **Functions**
-```bash
-# Development
-killport 8080        # Kill process on port
-gac "commit msg"     # Git add, commit in one command
-proj myproject       # Jump to project directory
-nx-new workspace     # Create new Nx workspace
+Files and system:
 
-# System utilities
-extract file.tar.gz  # Smart extraction
-backup myfile        # Timestamped backup
-sysinfo             # System information
-weather Toronto      # Weather info
+```zsh
+ll la lt     # eza when installed (with icons and git status), plain ls otherwise
+killport 8080
+backup file  # copies to file.backup.<timestamp>
+mkcd dir     # make a directory and enter it
+ports        # listening sockets
+sysinfo      # CPU, memory, disk, load
+weather Oslo # one line from wttr.in, Toronto by default
+extract a.tgz  # from the Oh My Zsh extract plugin, with a fallback in functions/productivity.zsh
 ```
 
-### **Performance Features**
-- ⚡ **Lazy loading** - mise, gcloud, heavy tools load on demand
-- 🧠 **Smart completions** - Fast and context-aware
-- 📊 **50k history** - With deduplication and search
-- 🔄 **Auto cleanup** - Temporary files cleaned automatically
+Tools and notes:
 
-## 🔧 Customization
+```zsh
+pn pni pnr pnb     # pnpm, install, run, build
+grd grdb           # ./gradlew, build
+nx-new my-repo     # create an Nx workspace with pnpm dlx
+proj name          # cd ~/Workspace/name; without a name, list ~/Workspace
+note "text"        # append to ~/.notes.txt; no argument shows the last 20
+todo add "text"    # also: todo list, todo done <text>, todo clear
+bookmark add name  # bookmark go name (alias bm), bookmark list, bookmark del name
+history-stats      # also history-for, history-search, history-recent, history-growth, history-browse
+update-all         # Homebrew, mise, Oh My Zsh, pnpm globals, this config, gems
+```
 
-### Personal Settings (~/.zshrc.local)
-Your personal settings are preserved in `~/.zshrc.local`, which is automatically sourced.
-```bash
-# Add personal customizations (survives updates)
+`rm`, `cp` and `mv` ask before overwriting, and `mkdir` creates parents. When installed, `bat`, `rg`, `fd` and `procs` stand in for `cat`, `grep`, `find` and `ps`. Use `command grep` or `\grep` for the original.
+
+The rest: 50,000 history entries without duplicates, mise loaded the first time you run node, python and similar, and a short repository line on shell start (`ZSH_WELCOME=0` turns it off).
+
+## Customising
+
+Put personal settings in `~/.zshrc.local`; it is read last and survives updates.
+
+```zsh
 echo 'export MY_VAR="value"' >> ~/.zshrc.local
-echo 'alias myalias="my command"' >> ~/.zshrc.local
+echo 'alias gst="git status"' >> ~/.zshrc.local
 ```
 
-### Adding Aliases
-Edit or create files in `~/.config/zsh/aliases/`:
-```bash
-# Create custom aliases
-echo 'alias myalias="my command"' >> ~/.config/zsh/aliases/custom.zsh
-```
+To keep aliases or functions as files, add `*.zsh` files under `~/.config/zsh/aliases/` or `~/.config/zsh/functions/`; every `*.zsh` in those folders is loaded. `~/.config/zsh` is a git clone, so new files there are untracked and an update leaves them alone. Edits to tracked files make `update.zsh` offer to stash them first.
 
-### Adding Functions
-Edit or create files in `~/.config/zsh/functions/`:
-```bash
-# Add to ~/.config/zsh/functions/custom.zsh
-myfunction() {
-  echo "Custom function"
-}
-```
+## Kubernetes and Cloud SQL helper
 
-### Kubernetes / GKE Database Tunneling
+`cloud-db` opens a port-forward to a Cloud SQL proxy pod on a GKE cluster, and `gke-auth` fetches cluster credentials with `gcloud`. Both read your environments from a file that is not tracked:
 
-The configuration includes an interactive `cloud-db` command for connecting to Cloud SQL databases via GKE port forwarding.
-
-**Setup:**
-```bash
-# Copy the template to create your local config (gitignored)
+```zsh
 cp ~/.config/zsh/functions/kubernetes.config.template.zsh \
    ~/.config/zsh/functions/kubernetes.config.zsh
-
-# Edit with your GCP project details
-code ~/.config/zsh/functions/kubernetes.config.zsh
 ```
 
-**Configuration format:**
+Edit the copy:
+
 ```zsh
-# Environment configurations: env -> project|region|cluster
+# env -> project|region|cluster
 typeset -gA CLOUD_ENVS
 CLOUD_ENVS=(
     [lower]="my-gcp-project-lower|us-central1|my-cluster-lower"
     [upper]="my-gcp-project-upper|us-central1|my-cluster-upper"
 )
 
-# Workspace configurations: workspace -> namespace|remote_port
+# workspace -> namespace|remote_port
 typeset -gA CLOUD_WORKSPACES
 CLOUD_WORKSPACES=(
     [dev]="my-app-dev|5432"
-    [staging]="my-app-staging|5432"
     [prod]="my-app-prod|5432"
 )
 
-# Pod pattern for database proxy
+# name pattern of the proxy pod
 CLOUD_DB_POD_PATTERN="sql-proxy"
 ```
 
-**Usage:**
-```bash
-cloud-db                    # Interactive mode (uses fzf)
-cloud-db -w dev             # Pre-select workspace
-cloud-db -e lower -w dev -p 6432  # Direct mode
-
-gke-auth lower              # Quick cluster authentication
-```
-
-**Available Kubernetes aliases:**
-```bash
-kctx / kuse / kns           # Context and namespace management
-kpods / ksvc / kdep         # View resources
-klogs / kexec / kdesc       # Operations
-kwatch / kevents            # Monitoring
-```
-
-### Configuring Secrets (1Password Integration)
-Set up secure secrets management:
 ```zsh
-# 1. Install 1Password CLI (if not already installed)
-brew install --cask 1password-cli
-
-# 2. Sign in to 1Password
-op signin
-
-# 3. Create secrets in your vault
-op item create --vault="Development" --title="my_api_token" --category="API Credential" credential="your-secret-here"
-
-# 4. Configure in secrets.zsh
-code ~/.config/zsh/secrets/secrets.zsh
-
-# 5. Test the setup
-~/.config/zsh/manage_secrets.zsh test
+cloud-db                          # pick environment and workspace with fzf
+cloud-db -w dev                   # workspace given
+cloud-db -e lower -w dev -p 6432  # everything given, local port 6432
+gke-auth lower                    # gcloud container clusters get-credentials for that environment
 ```
 
-**Snake_case naming convention**: All secrets should use snake_case names (e.g., `my_api_token`, `github_access_token`)
+## Secrets with 1Password
 
-## 🔄 Management Commands
+`install.zsh` leaves a template at `~/.config/zsh/secrets/secrets.zsh`. Every `*.zsh` file in `secrets/` is sourced at shell start, and `secrets.zsh` is gitignored. Load values from 1Password rather than writing them in:
 
-### Update Configuration
 ```zsh
-~/.config/zsh/update.zsh
+export GITLAB_TOKEN=$(op item get "GitLab Token" --field credential --vault "Development")
 ```
 
-### Test Configuration
-```zsh
-~/.config/zsh/test_config.zsh
-```
+`manage_secrets.zsh` wraps the `op` calls for items in a vault named `Development`:
 
-### Quick Test
 ```zsh
-~/.config/zsh/quick_test.zsh
-```
-
-### Manage Secrets
-```zsh
-# List all secrets
 ~/.config/zsh/manage_secrets.zsh list
-
-# Test secrets loading
-~/.config/zsh/manage_secrets.zsh test
-
-# Add new secret
-~/.config/zsh/manage_secrets.zsh add "secret_name" "secret_value"
+~/.config/zsh/manage_secrets.zsh add "my_api_token" "value"
+~/.config/zsh/manage_secrets.zsh update "my_api_token" "new value"
+~/.config/zsh/manage_secrets.zsh get "my_api_token"
+~/.config/zsh/manage_secrets.zsh test     # sources secrets.zsh, shows the start of GITLAB_TOKEN, GITHUB_TOKEN, NPM_TOKEN if set
+~/.config/zsh/manage_secrets.zsh backup   # writes the item list (as JSON) into secrets/
 ```
 
-### Uninstall
+You need to be signed in with `op signin` first.
+
+## Maintenance
+
 ```zsh
+~/.config/zsh/update.zsh     # git pull, then Oh My Zsh and plugins; backs up first. With --yes, local changes are stashed and put back
+~/.config/zsh/test_config.zsh    # loads aliases and functions, checks mise, op and PATH
+~/.config/zsh/quick_test.zsh     # checks that the tools, files and links are in place
+~/.config/zsh/tests/test_all.zsh # the repository's test suite
 ~/.config/zsh/uninstall.zsh
 ```
 
-## 🛠️ Prerequisites
+## Troubleshooting
 
-The installer will automatically install these if missing:
+If the shell does not start cleanly, run `~/.config/zsh/quick_test.zsh`, then check the links:
 
-- **Homebrew** - Package manager for macOS
-- **Oh My Zsh** - ZSH framework
-- **Powerlevel10k** - Modern theme
-- **ZSH plugins** - autosuggestions, syntax highlighting, etc.
-- **mise** - Version manager (replaces asdf)
-- **1Password CLI** - Secure secrets management
-
-## 🐛 Troubleshooting
-
-### Shell doesn't load properly
-```bash
-# Test configuration
-~/.config/zsh/test_config.zsh
-
-# Check symlinks
-ls -la ~/.zshrc ~/.zprofile ~/.p10k.zsh
-```
-
-### mise not working
-```bash
-# Check mise installation
-which mise
-mise --version
-
-# Reinstall if needed
-brew uninstall mise
-brew install mise
-
-# Activate in current shell
-eval "$(mise activate zsh)"
-```
-
-### Reset to defaults
 ```zsh
-# Uninstall and restore defaults
-~/.config/zsh/uninstall.zsh
+ls -l ~/.zshrc ~/.zprofile ~/.p10k.zsh
 ```
 
-## 🤝 Contributing
+If mise is not found, `brew install mise` and open a new shell; `eval "$(mise activate zsh)"` activates it in the current one.
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature-name`
-3. Commit changes: `git commit -am 'Add feature'`
-4. Push to branch: `git push origin feature-name`
-5. Open a Pull Request **as a draft**
+If the installer stops with "No terminal to ask on", run it from a terminal or add `--yes`.
 
-CI runs on a pull request only when it is marked ready for review (and on every push to `main`), so a draft costs nothing:
+## Layout
 
-1. Run the local checks (`./tests/test_all.zsh`) and finish the review while the PR is a draft.
-2. Mark it ready (`gh pr ready`). That starts the CI run.
-3. Wait for green on the exact head commit, then land. An empty check list on the head is not green.
-4. After any further push, toggle the state to get a new run on the new head: `gh pr ready --undo`, then `gh pr ready`.
-5. Dependabot pull requests need the same toggle to get a run.
+```
+~/.config/zsh/
+├── zshrc                 # linked to ~/.zshrc
+├── zprofile              # linked to ~/.zprofile (Homebrew environment)
+├── install.zsh  uninstall.zsh  update.zsh
+├── manage_secrets.zsh    # 1Password helper
+├── test_config.zsh  quick_test.zsh
+├── release.zsh           # maintainers only: tags a release
+├── aliases/              # core, git, docker, tools
+├── functions/
+│   ├── core.zsh  dev.zsh  git.zsh  helpers.zsh  history.zsh
+│   ├── kubernetes.zsh  kubernetes.config.template.zsh
+│   ├── productivity.zsh  system.zsh  updates.zsh  welcome.zsh
+├── plugins/              # completions, modern-tools (zoxide, fzf), oh-my-zsh, powerlevel10k
+├── themes/p10k.zsh       # linked to ~/.p10k.zsh
+├── secrets/              # created by the installer; not in git
+├── tests/                # test_all.zsh, test_install.zsh, test_update.zsh
+└── docs/CHANGELOG.md
+```
 
-## 📄 License
+## Contributing
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Pull requests are welcome. Open them as drafts: CI runs when a pull request is marked ready for review; to get a new run after more pushes, mark it as draft and ready again. The same checks run locally:
 
-## 🙏 Acknowledgments
+```zsh
+env HOME="$(mktemp -d)" ./tests/test_all.zsh   # loads every alias and function file; a throwaway HOME keeps it away from yours
+./tests/test_install.zsh                       # runs install.zsh and uninstall.zsh against stand-ins in a temporary home
+./tests/test_update.zsh                        # runs update.zsh against a local bare repository
+```
 
-- [Oh My Zsh](https://ohmyz.sh/) - ZSH framework
-- [Powerlevel10k](https://github.com/romkatv/powerlevel10k) - Theme
-- [mise](https://mise.jdx.dev/) - Version manager
-- [1Password CLI](https://developer.1password.com/docs/cli) - Secrets management
+`test_install.zsh` and `test_update.zsh` check, before and after, that your real shell files were not touched.
 
----
+## Licence
 
-**🎉 Enjoy your supercharged terminal!**
+MIT, see [LICENSE](LICENSE).
 
-If you find this configuration helpful, please ⭐ star the repository!
+## Acknowledgements
+
+- [Oh My Zsh](https://ohmyz.sh/), the zsh framework
+- [Powerlevel10k](https://github.com/romkatv/powerlevel10k), the theme
+- [mise](https://mise.jdx.dev/), the version manager
+- [1Password CLI](https://developer.1password.com/docs/cli), secrets

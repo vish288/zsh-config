@@ -4,6 +4,8 @@
 # ZSH CONFIGURATION UPDATER
 # =============================================================================
 # Updates the zsh configuration from the GitHub repository
+# Usage: ./update.zsh [--yes|-y]
+#   --yes, -y   do not ask; local changes are stashed and re-applied after the update
 
 set -euo pipefail
 
@@ -39,10 +41,29 @@ print_error() {
     echo -e "${RED}✗${NC} $1"
 }
 
+# Ask a question; the answer is left in REPLY. zsh has no `read -p` (that means
+# "read from the coprocess") and no `-n 1`, so this reads one line with
+# read "VAR?prompt", from the controlling terminal when standard input is a
+# pipe. With --yes the answer is $2 and nothing is asked. No terminal and no
+# --yes: stop with a non-zero status.
+ASSUME_YES=0
+ask() {
+    if (( ASSUME_YES )); then
+        REPLY=$2
+    elif [[ -t 0 ]]; then
+        read -r "REPLY?$1" || REPLY=""
+    elif ( : </dev/tty ) 2>/dev/null; then
+        read -r "REPLY?$1" </dev/tty || REPLY=""
+    else
+        print_error "No terminal to ask on. Run again with --yes to update without a prompt."
+        exit 1
+    fi
+}
+
 check_git_repo() {
     if [[ ! -d "$CONFIG_DIR/.git" ]]; then
         print_error "Configuration directory is not a git repository"
-        echo "Run the installer first: curl -fsSL https://raw.githubusercontent.com/yourusername/zsh-config/main/install.sh | bash"
+        echo "Run the installer first: curl -fsSL https://raw.githubusercontent.com/vish288/zsh-config/main/install.zsh | zsh"
         exit 1
     fi
 }
@@ -61,24 +82,81 @@ backup_current() {
     echo -e "${GREEN}📦 Backup created at: $BACKUP_DIR${NC}"
 }
 
+# Commit id of the stash THIS run made; empty if it made none.
+STASH_SHA=""
+
+# Staged or unstaged changes to tracked files (git diff alone misses staged ones)
+has_local_changes() {
+    ! git diff --quiet || ! git diff --cached --quiet
+}
+
+# Put back exactly the stash this run made, then drop it. If it does not apply
+# cleanly, stop with a non-zero status and leave the stash where it is.
+reapply_stash() {
+    [[ -n "$STASH_SHA" ]] || return 0
+
+    echo ""
+    ask "Apply your stashed changes? (y/N): " y
+    if [[ "$REPLY" == [Yy] || "$REPLY" == [Yy][Ee][Ss] ]]; then
+        # --index puts staged changes back as staged; when upstream touched the
+        # same file git refuses it before changing anything, so fall back to a
+        # plain (merging) apply, which keeps the content but not the staging.
+        if git stash apply --index "$STASH_SHA" 2>/dev/null || git stash apply "$STASH_SHA"; then
+            local ref
+            ref=$(git stash list --format='%gd %H' | awk -v sha="$STASH_SHA" '$2 == sha { print $1; exit }')
+            if [[ -n "$ref" ]]; then
+                git stash drop -q "$ref"
+            fi
+            STASH_SHA=""
+            print_success "Stashed changes applied"
+        else
+            print_error "Your changes did not apply cleanly on top of the update."
+            echo "They are still in the stash $STASH_SHA (see: git -C \"$CONFIG_DIR\" stash list)."
+            echo "Resolve the conflicts in the working tree, then drop the stash."
+            exit 1
+        fi
+    else
+        print_warning "Your changes are still in the stash $STASH_SHA"
+    fi
+}
+
 update_configuration() {
     print_step "Updating configuration from repository..."
 
     cd "$CONFIG_DIR"
 
-    # Check for local changes
-    if ! git diff --quiet; then
+    # Fetch first: with nothing to pull, local changes are left exactly as they are
+    git fetch origin
+
+    local local_commit=$(git rev-parse HEAD)
+    local remote_commit=$(git rev-parse origin/main)
+
+    if [[ "$local_commit" == "$remote_commit" ]]; then
+        print_success "Configuration is already up to date"
+        return 0
+    fi
+
+    # Check for local changes, staged and unstaged
+    if has_local_changes; then
         print_warning "Local changes detected!"
         echo "You have uncommitted changes. Options:"
         echo "1. Stash changes and update"
         echo "2. Commit changes first"
         echo "3. Cancel update"
-        read -p "Choose (1-3): " -n 1 -r
-        echo
+        ask "Choose (1-3): " 1
 
         case $REPLY in
             1)
+                # Remember the stash this run makes by its commit id. It is
+                # re-applied by that id, never by position or by label, so a
+                # stash from an earlier run is never touched.
+                local before
+                before=$(git rev-parse -q --verify refs/stash || true)
                 git stash push -m "Auto-stash before update $(date)"
+                STASH_SHA=$(git rev-parse -q --verify refs/stash || true)
+                if [[ "$STASH_SHA" == "$before" ]]; then
+                    STASH_SHA=""
+                fi
                 print_success "Changes stashed"
                 ;;
             2)
@@ -92,35 +170,16 @@ update_configuration() {
         esac
     fi
 
-    # Fetch and update
-    git fetch origin
-
-    # Check if updates are available
-    local local_commit=$(git rev-parse HEAD)
-    local remote_commit=$(git rev-parse origin/main)
-
-    if [[ "$local_commit" == "$remote_commit" ]]; then
-        print_success "Configuration is already up to date"
-        return 0
-    fi
-
     print_step "Applying updates..."
-    git pull origin main
-
-    # If there were stashed changes, offer to apply them
-    if git stash list | grep -q "Auto-stash before update"; then
-        echo ""
-        read -p "Apply your stashed changes? (y/N): " -n 1 -r
-        echo
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
-            if git stash pop; then
-                print_success "Stashed changes applied"
-            else
-                print_warning "Conflicts detected while applying stashes"
-                echo "Please resolve conflicts manually"
-            fi
+    if ! git pull origin main; then
+        if [[ -n "$STASH_SHA" ]]; then
+            print_error "Update failed. Your changes are safe in stash $STASH_SHA"
+            echo "Get them back with: git -C \"$CONFIG_DIR\" stash apply $STASH_SHA"
         fi
+        exit 1
     fi
+
+    reapply_stash
 
     print_success "Configuration updated successfully"
 }
@@ -138,6 +197,8 @@ update_plugins() {
     # Update plugins
     local plugins_dir="$HOME/.oh-my-zsh/custom/plugins"
 
+    # null_glob: a plugins folder with nothing in it is not an error
+    setopt local_options null_glob
     for plugin_dir in "$plugins_dir"/*; do
         if [[ -d "$plugin_dir/.git" ]]; then
             local plugin_name=$(basename "$plugin_dir")
@@ -178,6 +239,14 @@ show_changelog() {
 }
 
 main() {
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            --yes|-y) ASSUME_YES=1 ;;
+            *) print_error "Unknown option: $arg (usage: update.zsh [--yes|-y])"; exit 2 ;;
+        esac
+    done
+
     print_header
 
     check_git_repo

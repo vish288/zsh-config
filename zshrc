@@ -72,8 +72,9 @@ for f in ~/.config/zsh/aliases/*.zsh; do [[ -f "$f" ]] && source "$f"; done
 # Functions
 for f in ~/.config/zsh/functions/*.zsh; do [[ -f "$f" ]] && source "$f"; done
 
-# Secrets (lazy-loading)
-for f in ~/.config/zsh/secrets/*.zsh; do [[ -f "$f" ]] && source "$f"; done
+# Secrets. secrets/ is gitignored, so it can be empty or missing; (N) makes an
+# empty match expand to nothing instead of printing "no matches found".
+for f in ~/.config/zsh/secrets/*.zsh(N); do [[ -f "$f" ]] && source "$f"; done
 
 # Claude Code aliases
 [[ -f ~/.zshrc_claude_aliases ]] && source ~/.zshrc_claude_aliases
