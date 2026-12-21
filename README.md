@@ -175,7 +175,7 @@ You need to be signed in with `op signin` first.
 ## Maintenance
 
 ```zsh
-~/.config/zsh/update.zsh     # git pull, then Oh My Zsh and plugins; backs up first, --yes to skip questions
+~/.config/zsh/update.zsh     # git pull, then Oh My Zsh and plugins; backs up first. With --yes, local changes are stashed and put back
 ~/.config/zsh/test_config.zsh    # loads aliases and functions, checks mise, op and PATH
 ~/.config/zsh/quick_test.zsh     # checks that the tools, files and links are in place
 ~/.config/zsh/tests/test_all.zsh # the repository's test suite
@@ -212,13 +212,21 @@ If the installer stops with "No terminal to ask on", run it from a terminal or a
 ├── plugins/              # completions, modern-tools (zoxide, fzf), oh-my-zsh, powerlevel10k
 ├── themes/p10k.zsh       # linked to ~/.p10k.zsh
 ├── secrets/              # created by the installer; not in git
-├── tests/                # test_all.zsh, test_install.zsh
+├── tests/                # test_all.zsh, test_install.zsh, test_update.zsh
 └── docs/CHANGELOG.md
 ```
 
 ## Contributing
 
-Pull requests are welcome. Open them as drafts: CI runs when a pull request is marked ready for review; to get a new run after more pushes, mark it as draft and ready again. `./tests/test_all.zsh` and `./tests/test_install.zsh` run the same checks locally; the second one runs the installer against stand-ins in a temporary home and touches nothing of yours.
+Pull requests are welcome. Open them as drafts: CI runs when a pull request is marked ready for review; to get a new run after more pushes, mark it as draft and ready again. The same checks run locally:
+
+```zsh
+env HOME="$(mktemp -d)" ./tests/test_all.zsh   # loads every alias and function file; a throwaway HOME keeps it away from yours
+./tests/test_install.zsh                       # runs install.zsh and uninstall.zsh against stand-ins in a temporary home
+./tests/test_update.zsh                        # runs update.zsh against a local bare repository
+```
+
+`test_install.zsh` and `test_update.zsh` check, before and after, that your real shell files were not touched.
 
 ## Licence
 
