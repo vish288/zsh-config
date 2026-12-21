@@ -111,7 +111,7 @@ ln -s $ZSH_REAL $BIN/zsh
 # Fingerprint of the real locations the installer can touch
 # -----------------------------------------------------------------------------
 fingerprint() {
-    local root=$REAL_HOME name p kind
+    local root=${1:-$REAL_HOME} name p kind
     local -A st
     for name in .zshrc .zprofile .p10k.zsh .zshrc.local .config/zsh .oh-my-zsh; do
         p=$root/$name
@@ -146,7 +146,7 @@ run_installer() { # run_installer <home> <args...>
     local home=$1; shift
     local -a envcmd=("${(@f)$(sandbox_env $home)}")
     OUT=$($envcmd $PERL -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "exec: $!"' \
-        $ZSH_REAL $SRC/install.zsh "$@" </dev/null 2>&1)
+        $ZSH_REAL $SRC/${TARGET:-install.zsh} "$@" </dev/null 2>&1)
     RC=$?
 }
 
@@ -185,6 +185,23 @@ perm() { # perm <path> -> octal permission bits
 # =============================================================================
 print -r -- "Installer test (sandbox: stand-ins, temporary HOME)"
 BEFORE=$(fingerprint)
+
+# Negative control: the fingerprint must notice a file appearing, a link
+# changing and a file growing, or "unchanged" below proves nothing.
+CTL=$SB/control
+mkdir -p $CTL
+ctl0=$(fingerprint $CTL)
+: > $CTL/.p10k.zsh
+check "fingerprint control: a new file is noticed" [ "$ctl0" != "$(fingerprint $CTL)" ]
+ctl1=$(fingerprint $CTL)
+print -r -- x >> $CTL/.p10k.zsh
+check "fingerprint control: a changed size is noticed" [ "$ctl1" != "$(fingerprint $CTL)" ]
+ctl2=$(fingerprint $CTL)
+ln -s /nonexistent $CTL/.zshrc
+check "fingerprint control: a new link is noticed" [ "$ctl2" != "$(fingerprint $CTL)" ]
+mkdir -p $CTL/.config/zsh
+ctl_has_dir() { [[ "$(fingerprint $CTL)" == *"/.config/zsh dir"* ]]; }
+check "fingerprint control: a new .config/zsh is noticed" ctl_has_dir
 
 # --- 1. No terminal, no --yes: stop, change nothing --------------------------
 H=$SB/home-noyes
@@ -252,6 +269,23 @@ check "second run: secrets file still mode 600" [ "$(perm $C/secrets/secrets.zsh
 check "second run: ~/.zshrc.local still the old zshrc" \
     [ "$(cat $H/.zshrc.local 2>/dev/null)" = "# my old zshrc" ]
 check "second run: ~/.zshrc still a link" [ "$(readlink $H/.zshrc)" = "$C/zshrc" ]
+
+# --- 4b. uninstall.zsh has the same prompt rules ------------------------------
+# It touches only $HOME/.zshrc, .zprofile, .config/zsh, .oh-my-zsh and its own
+# backup folder, all inside the sandbox home here.
+TARGET=uninstall.zsh
+SNAP_BEFORE="$(find $H | sort)"
+run_installer $H
+SNAP_AFTER="$(find $H | sort)"
+check "uninstall, no terminal and no --yes: exits non-zero with the --yes message" \
+    [ $RC -ne 0 -a "$(print -r -- "$OUT" | grep -c -e '--yes')" = 1 ]
+check "uninstall, no terminal and no --yes: sandbox home untouched" [ "$SNAP_BEFORE" = "$SNAP_AFTER" ]
+run_installer $H --yes
+check "uninstall --yes: exits 0" [ $RC -eq 0 ]
+check "uninstall --yes: ~/.config/zsh removed, Oh My Zsh kept" \
+    [ ! -e $C -a -d $H/.oh-my-zsh ]
+check "uninstall --yes: ~/.zshrc is a plain file again" [ -f $H/.zshrc -a ! -L $H/.zshrc ]
+TARGET=install.zsh
 
 # --- 5. Prompt on a terminal ---------------------------------------------------
 H=$SB/home-pty-no

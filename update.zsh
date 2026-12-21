@@ -4,6 +4,8 @@
 # ZSH CONFIGURATION UPDATER
 # =============================================================================
 # Updates the zsh configuration from the GitHub repository
+# Usage: ./update.zsh [--yes|-y]
+#   --yes, -y   do not ask; local changes are stashed and re-applied after the update
 
 set -euo pipefail
 
@@ -39,10 +41,29 @@ print_error() {
     echo -e "${RED}✗${NC} $1"
 }
 
+# Ask a question; the answer is left in REPLY. zsh has no `read -p` (that means
+# "read from the coprocess") and no `-n 1`, so this reads one line with
+# read "VAR?prompt", from the controlling terminal when standard input is a
+# pipe. With --yes the answer is $2 and nothing is asked. No terminal and no
+# --yes: stop with a non-zero status.
+ASSUME_YES=0
+ask() {
+    if (( ASSUME_YES )); then
+        REPLY=$2
+    elif [[ -t 0 ]]; then
+        read -r "REPLY?$1" || REPLY=""
+    elif ( : </dev/tty ) 2>/dev/null; then
+        read -r "REPLY?$1" </dev/tty || REPLY=""
+    else
+        print_error "No terminal to ask on. Run again with --yes to update without a prompt."
+        exit 1
+    fi
+}
+
 check_git_repo() {
     if [[ ! -d "$CONFIG_DIR/.git" ]]; then
         print_error "Configuration directory is not a git repository"
-        echo "Run the installer first: curl -fsSL https://raw.githubusercontent.com/yourusername/zsh-config/main/install.sh | bash"
+        echo "Run the installer first: curl -fsSL https://raw.githubusercontent.com/vish288/zsh-config/main/install.zsh | zsh"
         exit 1
     fi
 }
@@ -73,8 +94,7 @@ update_configuration() {
         echo "1. Stash changes and update"
         echo "2. Commit changes first"
         echo "3. Cancel update"
-        read -p "Choose (1-3): " -n 1 -r
-        echo
+        ask "Choose (1-3): " 1
 
         case $REPLY in
             1)
@@ -110,9 +130,8 @@ update_configuration() {
     # If there were stashed changes, offer to apply them
     if git stash list | grep -q "Auto-stash before update"; then
         echo ""
-        read -p "Apply your stashed changes? (y/N): " -n 1 -r
-        echo
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
+        ask "Apply your stashed changes? (y/N): " y
+        if [[ "$REPLY" == [Yy] || "$REPLY" == [Yy][Ee][Ss] ]]; then
             if git stash pop; then
                 print_success "Stashed changes applied"
             else
@@ -138,6 +157,8 @@ update_plugins() {
     # Update plugins
     local plugins_dir="$HOME/.oh-my-zsh/custom/plugins"
 
+    # null_glob: a plugins folder with nothing in it is not an error
+    setopt local_options null_glob
     for plugin_dir in "$plugins_dir"/*; do
         if [[ -d "$plugin_dir/.git" ]]; then
             local plugin_name=$(basename "$plugin_dir")
@@ -178,6 +199,14 @@ show_changelog() {
 }
 
 main() {
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            --yes|-y) ASSUME_YES=1 ;;
+            *) print_error "Unknown option: $arg (usage: update.zsh [--yes|-y])"; exit 2 ;;
+        esac
+    done
+
     print_header
 
     check_git_repo

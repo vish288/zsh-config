@@ -4,6 +4,8 @@
 # ZSH CONFIGURATION UNINSTALLER
 # =============================================================================
 # Removes the organized zsh configuration and restores system defaults
+# Usage: ./uninstall.zsh [--yes|-y]
+#   --yes, -y   do not ask; removes ~/.config/zsh and keeps Oh My Zsh
 
 set -euo pipefail
 
@@ -33,6 +35,25 @@ print_warning() {
 
 print_success() {
     echo -e "${GREEN}✓${NC} $1"
+}
+
+# Ask a question; the answer is left in REPLY. zsh has no `read -p` (that means
+# "read from the coprocess") and no `-n 1`, so this reads one line with
+# read "VAR?prompt", from the controlling terminal when standard input is a
+# pipe. With --yes the answer is $2 and nothing is asked. No terminal and no
+# --yes: stop with a non-zero status.
+ASSUME_YES=0
+ask() {
+    if (( ASSUME_YES )); then
+        REPLY=$2
+    elif [[ -t 0 ]]; then
+        read -r "REPLY?$1" || REPLY=""
+    elif ( : </dev/tty ) 2>/dev/null; then
+        read -r "REPLY?$1" </dev/tty || REPLY=""
+    else
+        echo -e "${RED}✗${NC} No terminal to ask on. Run again with --yes to uninstall without a prompt."
+        exit 1
+    fi
 }
 
 backup_current() {
@@ -108,9 +129,8 @@ remove_config_directory() {
     print_step "Removing configuration directory..."
 
     if [[ -d "$CONFIG_DIR" ]]; then
-        read -p "Remove ~/.config/zsh directory? (y/N): " -n 1 -r
-        echo
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
+        ask "Remove ~/.config/zsh directory? (y/N): " y
+        if [[ "$REPLY" == [Yy] || "$REPLY" == [Yy][Ee][Ss] ]]; then
             rm -rf "$CONFIG_DIR"
             print_success "Configuration directory removed"
         else
@@ -127,8 +147,7 @@ cleanup_oh_my_zsh() {
         echo "1. Keep Oh My Zsh (recommended)"
         echo "2. Remove Oh My Zsh completely"
         echo "3. Skip"
-        read -p "Choose (1-3): " -n 1 -r
-        echo
+        ask "Choose (1-3): " 1
 
         case $REPLY in
             2)
@@ -144,15 +163,22 @@ cleanup_oh_my_zsh() {
 }
 
 main() {
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            --yes|-y) ASSUME_YES=1 ;;
+            *) echo "Unknown option: $arg (usage: uninstall.zsh [--yes|-y])"; exit 2 ;;
+        esac
+    done
+
     print_header
 
     echo "This will uninstall the zsh configuration and restore defaults."
     echo "Your current configuration will be backed up first."
     echo ""
-    read -p "Continue with uninstall? (y/N): " -n 1 -r
-    echo
+    ask "Continue with uninstall? (y/N): " y
 
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    if [[ "$REPLY" != [Yy] && "$REPLY" != [Yy][Ee][Ss] ]]; then
         echo "Uninstall cancelled."
         exit 0
     fi

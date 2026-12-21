@@ -162,6 +162,7 @@ update-omz() {
 
     # Update custom plugins
     local plugins_dir="$HOME/.oh-my-zsh/custom/plugins"
+    setopt local_options null_glob  # no plugins is not an error
     for plugin_dir in "$plugins_dir"/*; do
         if [[ -d "$plugin_dir/.git" ]]; then
             local plugin_name=$(basename "$plugin_dir")
@@ -380,7 +381,10 @@ cleanup-all() {
         brew cleanup -s 2>/dev/null
         brew autoremove 2>/dev/null
         # Remove old downloads
-        rm -rf "$(brew --cache)"/* 2>/dev/null
+        local brew_cache="$(brew --cache)"
+        # null_glob: an already empty cache is not an error; ${:?} refuses an empty path
+        setopt local_options null_glob
+        rm -rf "${brew_cache:?}"/* 2>/dev/null
         _upd_ok "Homebrew cleaned"
     fi
 

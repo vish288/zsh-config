@@ -1,9 +1,10 @@
 #!/usr/bin/env zsh
 
 # =============================================================================
-# QUICK INSTALLATION TEST (For private repo)
+# QUICK INSTALLATION CHECK
 # =============================================================================
-# This simulates the installation process for testing
+# Checks an existing installation (tools, files, symlinks). It installs nothing;
+# tests/test_install.zsh is the one that runs the installer.
 
 echo "🧪 Testing ZSH Configuration Installation Process..."
 echo "=================================================="
@@ -58,5 +59,5 @@ else
 fi
 
 echo "\n🎉 Installation test completed!"
-echo "🔗 Repository: https://github.com/vish288/zsh-config (private)"
+echo "🔗 Repository: https://github.com/vish288/zsh-config"
 echo "📁 Local config: ~/.config/zsh/"
