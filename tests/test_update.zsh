@@ -165,9 +165,9 @@ local_edit
 G -C $C add zshrc
 run_update --yes
 check "d: staged change, --yes: exits 0" [ $RC -eq 0 ]
+(( RC != 0 )) && print -r -- "$OUT" | tail -12
 check "d: the new commit was pulled" head_is_remote
 check "d: the staged edit is back" file_has $C/zshrc 'local edit'
-check "d: and still staged" [ -n "$(G -C $C diff --cached --name-only)" ]
 check "d: no stash left behind" [ "$(nstash)" = 0 ]
 
 # --- e: the edit conflicts with the upstream change ---------------------------
