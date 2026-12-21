@@ -2,12 +2,9 @@
 
 A comprehensive, modular, and performance-optimized ZSH configuration for macOS development environments with integrated 1Password secrets management.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![macOS](https://img.shields.io/badge/macOS-compatible-brightgreen.svg)](https://www.apple.com/macos/)
-[![ZSH](https://img.shields.io/badge/ZSH-5.8+-blue.svg)](https://www.zsh.org/)
+[![License](https://img.shields.io/github/license/vish288/zsh-config)](LICENSE)
 [![Version](https://img.shields.io/github/v/release/vish288/zsh-config?label=version)](https://github.com/vish288/zsh-config/releases/latest)
 [![CI](https://github.com/vish288/zsh-config/actions/workflows/ci.yml/badge.svg)](https://github.com/vish288/zsh-config/actions/workflows/ci.yml)
-[![Homebrew](https://img.shields.io/badge/Homebrew-tap-orange.svg)](https://github.com/vish288/homebrew-zsh-config)
 [![npm](https://img.shields.io/npm/v/@vish288/zsh-config)](https://www.npmjs.com/package/@vish288/zsh-config)
 
 ## ✨ Features

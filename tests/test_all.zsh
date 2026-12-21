@@ -377,21 +377,6 @@ EOF
         echo -e "${YELLOW}Skipped: $TESTS_SKIPPED${NC}"
         echo -e ""
         echo -e "Coverage: ${coverage_pct}%"
-
-        # Coverage badge color
-        local badge_color="red"
-        if (( coverage_pct >= 90 )); then
-            badge_color="brightgreen"
-        elif (( coverage_pct >= 80 )); then
-            badge_color="green"
-        elif (( coverage_pct >= 70 )); then
-            badge_color="yellow"
-        elif (( coverage_pct >= 50 )); then
-            badge_color="orange"
-        fi
-
-        echo -e ""
-        echo -e "Badge URL: https://img.shields.io/badge/coverage-${coverage_pct}%25-${badge_color}"
         echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     fi
 }
