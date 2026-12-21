@@ -30,7 +30,7 @@
     "install-config": "./install.zsh",
     "uninstall-config": "./uninstall.zsh",
     "update-config": "./update.zsh",
-    "test": "./tests/test_all.zsh"
+    "test": "./tests/test_all.zsh && ./tests/test_install.zsh"
   },
   "files": [
     "install.zsh",
