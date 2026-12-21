@@ -8,7 +8,16 @@
 # mise, fzf, zoxide, sysctl, ssh-agent, ssh-add) is replaced by a stand-in that
 # logs its arguments and does the minimum the installer needs afterwards. The
 # installer runs with a temporary HOME and a PATH that holds the stand-ins plus
-# the system directories only. No network, no real Homebrew, no real installs.
+# the system directories only. No network and no package installs.
+#
+# What is NOT fully replaced, said plainly: the installer's own last step runs
+# `zsh -l -c "source ~/.zshrc"`. A login shell reads /etc/zprofile, whose
+# path_helper (macOS) puts /usr/bin ahead of the stand-ins, and the installed
+# zprofile, which runs the real `brew shellenv` (read-only) if Homebrew is
+# there; the installed zshrc may reach the real ssh-agent and ssh-add. None of
+# writes to the real HOME; the only thing it could create outside the
+# temporary HOME is an ssh-agent socket in the system temp directory, and the
+# run asserts afterwards that it left no new ssh-agent process behind.
 #
 # Isolation is checked, not assumed: the real $HOME locations the installer can
 # touch are fingerprinted (existence, type, link target, size, mode, mtime;
@@ -32,6 +41,7 @@ if [[ -z "$ZSH_REAL" || -z "$PERL" ]]; then
 fi
 
 SB=$(mktemp -d "${TMPDIR:-/tmp}/zsh-config-install-test.XXXXXX") || exit 1
+TREE=$SB/tree
 LOG=$SB/standin.log
 PREFIX=$SB/brew
 BIN=$SB/bin
@@ -45,6 +55,20 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# Snapshot of the tree under test: tracked files plus untracked ones that are
+# not ignored, so uncommitted edits are tested and nothing ignored (secrets/,
+# editor or tool folders) is copied. Outside a git checkout, copy everything.
+mkdir -p $TREE
+if git -C $SRC rev-parse --git-dir >/dev/null 2>&1; then
+    git -C $SRC ls-files -co --exclude-standard -z | tar -C $SRC --null -T - -cf - | tar -C $TREE -xf -
+else
+    tar -C $SRC -cf - . | tar -C $TREE -xf -
+fi
+
+# ssh-agent processes that exist before the run, to prove none is left behind
+agents() { pgrep -x ssh-agent 2>/dev/null | sort; }
+AGENTS_BEFORE=$(agents)
 
 PASSED=0
 FAILED=0
@@ -85,8 +109,7 @@ case $name in
         mkdir -p "$dest/.git"
         case " $* " in
           *vish288/zsh-config*)
-            tar -C "$ZC_TEST_SRC" --exclude=.git --exclude=.claude --exclude=.internal \
-                --exclude=node_modules -cf - . | tar -C "$dest" -xf - ;;
+            tar -C "$ZC_TEST_TREE" -cf - . | tar -C "$dest" -xf - ;;
         esac ;;
     esac ;;
   sh)
@@ -136,7 +159,7 @@ fingerprint() {
 # (no XDG_*, ZDOTDIR, SSH_AUTH_SOCK, HOMEBREW_*).
 sandbox_env() { # sandbox_env <home>
     print -rl -- /usr/bin/env -i HOME=$1 PATH=$STUB_PATH TERM=dumb LANG=C USER=sandbox \
-        ZC_TEST_LOG=$LOG ZC_TEST_SRC=$SRC ZC_TEST_PREFIX=$PREFIX ZSH_CONFIG_INSTALL_TEST=1
+        ZC_TEST_LOG=$LOG ZC_TEST_TREE=$TREE ZC_TEST_PREFIX=$PREFIX ZSH_CONFIG_INSTALL_TEST=1
 }
 
 # Run the installer with no controlling terminal and stdin from /dev/null,
@@ -244,8 +267,8 @@ shell_stderr() { # shell_stderr <home> -> stderr of `source ~/.zshrc`
 }
 G=$SB/home-glob
 mkdir -p $G/.config/zsh
-tar -C $SRC --exclude=.git --exclude=.claude --exclude=.internal --exclude=node_modules \
-    --exclude=secrets -cf - . | tar -C $G/.config/zsh -xf -
+tar -C $TREE -cf - . | tar -C $G/.config/zsh -xf -
+rm -rf "${G:?}/.config/zsh/secrets"
 ln -s $G/.config/zsh/zshrc $G/.zshrc
 check "shell start, secrets/ absent: no 'no matches found'" \
     [ -z "$(shell_stderr $G | grep 'no matches found')" ]
@@ -329,6 +352,10 @@ check "log: no call outside the expected set" [ -z "$BAD" ]
 [[ -n "$BAD" ]] && print -r -- "$BAD" | sed 's/^/     unexpected: /'
 check "log: nothing outside the sandbox is named in any call" \
     [ -z "$(print -r -- "$LOGTXT" | grep -F -e "$REAL_HOME")" ]
+
+# --- 6b. No process left behind -----------------------------------------------
+new_agents() { comm -13 <(print -r -- "$AGENTS_BEFORE") <(agents); }
+check "no ssh-agent process was left running by the run" [ -z "$(new_agents)" ]
 
 # --- 7. Real locations unchanged ---------------------------------------------
 AFTER=$(fingerprint)
